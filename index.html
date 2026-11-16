@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TELC B1 Übungen – Lesen, Sprachbausteine &amp; Hören</title>
-<link rel="stylesheet" href="css/styles.css?v=8">
+<link rel="stylesheet" href="css/styles.css?v=11">
 </head>
 <body>
 <header class="topbar">
@@ -15,6 +15,7 @@
     <button class="area-tab" role="tab" data-area="hv"><span class="t-long">Hörverstehen</span><span class="t-short">Hören</span></button>
   </div>
   <div class="position" id="position" aria-live="polite"></div>
+  <button id="vocabBtn" class="vocab-btn" aria-controls="vocab" aria-expanded="false" title="Wortschatz zu dieser Übung (Vocabulary)"><span aria-hidden="true">📖</span><span class="vb-l">Wortschatz</span><span class="vb-n" id="vocabCount"></span></button>
 </header>
 
 <div class="layout">
@@ -49,7 +50,17 @@
   <main id="main" class="main" tabindex="-1">
     <div id="exercise"></div>
   </main>
+
+  <aside id="vocab" class="vocab" aria-label="Wortschatz zu dieser Übung">
+    <div class="vc-head">
+      <div class="vc-title"><h2><span aria-hidden="true">📖</span> Wortschatz</h2><div class="vc-sub" id="vocabSub"></div></div>
+      <button id="vocabClose" class="icon-btn" aria-label="Wortschatz schließen" title="Schließen">✕</button>
+    </div>
+    <div class="vc-search"><input id="vocabSearch" type="search" placeholder="Wort suchen … / Search vocabulary …" aria-label="Wortschatz durchsuchen" autocomplete="off" spellcheck="false"><div id="vocabChips" class="vc-chips" role="group" aria-label="Wortarten filtern"></div></div>
+    <div id="vocabList" class="vc-list"></div>
+  </aside>
 </div>
+<div id="vocabBackdrop" class="vocab-backdrop" hidden></div>
 
 <footer class="navbar">
   <button id="prevBtn" class="btn">← Zurück</button>
@@ -62,7 +73,8 @@
 </footer>
 
 <noscript><p class="noscript">Bitte JavaScript aktivieren, um die Übungen zu benutzen.</p></noscript>
-<script src="data/exercises.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+<script src="data/exercises.js?v=11"></script>
+<script src="data/vocab.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>

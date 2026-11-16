@@ -314,7 +314,8 @@
     var body = { lesen1: renderLesen1, lesen2: renderLesen2, lesen3: renderLesen3, sprach1: renderSprach1, sprach2: renderSprach2,
       hoeren1: renderHoeren, hoeren2: renderHoeren, hoeren3: renderHoeren }[ex.type](ex, st);
     $("exercise").innerHTML = headerHtml(ex) + (areaOf(ex) === "hv" ? AUDIO_NOTICE : "") + scoreHtml(st) + body + notesHtml(ex);
-    $("position").textContent = "Übung " + (idx + 1) + " von " + list.length;
+    $("position").innerHTML = '<span class="pl">Übung </span>' + (idx + 1) + '<span class="pl"> von </span><span class="ps">/</span>' + list.length;
+    $("position").setAttribute("aria-label", "Übung " + (idx + 1) + " von " + list.length);
     $("prevBtn").disabled = idx === 0;
     $("nextBtn").disabled = idx === list.length - 1;
     $("checkBtn").disabled = st.checked;
@@ -323,6 +324,7 @@
     prefs.current = ex.id; save(PREF_KEY, prefs);
     if (location.hash !== "#" + ex.id) history.replaceState(null, "", "#" + ex.id);
     document.title = TYPE_LABEL[ex.type] + " · Modelltest " + ex.paper.slice(1) + " – TELC B1";
+    renderVocab(ex);
     renderOverview();
   }
 
@@ -420,6 +422,118 @@
     if (e.key === "ArrowLeft") go(-1);
   });
   window.addEventListener("hashchange", function () { setIndexById(location.hash.slice(1)); render(); });
+
+
+  // ---------- Wortschatz (data/vocab.js, built from extraction/vocab) ----------
+  var VOC = window.VOCAB || {};
+  var VCAT = [["P", "Ausdrücke & Wendungen", "expressions"], ["V", "Verben", "verbs"], ["N", "Nomen", "nouns"],
+    ["A", "Adjektive & Adverbien", "adjectives & adverbs"], ["K", "Konnektoren & kleine Wörter", "connectors"]];
+  var VKIND = { sim: ["Ähnliche Bedeutung", "similar meaning"], rel: ["Verwandte Wörter", "related words"],
+    opp: ["Gegenteil", "opposites"], telc: ["TELC-Tipp", "paraphrase in text and task"] };
+  var mqDock = window.matchMedia ? window.matchMedia("(min-width: 1280px)") : { matches: true };
+  var vocabOpen = mqDock.matches ? prefs.vocabOpen !== false : false;
+  var vocabFor = null;
+  function fold(s) { return String(s || "").toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+  function vocabData(ex) { return VOC[canon(ex)] || null; }
+  function applyVocab() {
+    var docked = mqDock.matches;
+    document.body.classList.toggle("vocab-open", vocabOpen);
+    document.body.classList.toggle("vocab-docked", docked);
+    $("vocabBackdrop").hidden = !(vocabOpen && !docked);
+    $("vocabBtn").setAttribute("aria-expanded", vocabOpen ? "true" : "false");
+    $("vocabBtn").classList.toggle("active", vocabOpen);
+    $("vocab").setAttribute("aria-hidden", vocabOpen ? "false" : "true");
+    if ("inert" in $("vocab")) $("vocab").inert = !vocabOpen;
+  }
+  function setVocab(open) {
+    vocabOpen = open;
+    if (mqDock.matches) { prefs.vocabOpen = open; save(PREF_KEY, prefs); }
+    applyVocab();
+    if (open && !mqDock.matches) setTimeout(function () { $("vocabClose").focus(); }, 60);
+    if (!open && !mqDock.matches) $("vocabBtn").focus();
+  }
+  function vItem(it) {
+    var seen = it.seen && fold(it.seen.replace(/…/g, " ")).replace(/\s+/g, " ") !== fold(it.de) ? it.seen.replace(/…/g, " … ") : "";
+    return '<li class="vi" data-q="' + esc(fold([it.de, it.en, it.g, it.note, it.seen].join(" "))) + '">' +
+      '<div class="vi-de" lang="de"><span class="vi-w">' + esc(it.de) + "</span>" + (it.g ? ' <span class="vi-g">' + esc(it.g) + "</span>" : "") +
+      (it.sep ? ' <span class="vi-tag" title="trennbares Verb (separable verb)">trennbar</span>' : "") + "</div>" +
+      '<div class="vi-en" lang="en">' + esc(it.en) + "</div>" +
+      (it.note ? '<div class="vi-note">' + esc(it.note) + "</div>" : "") +
+      (seen ? '<div class="vi-seen">im Text: <i lang="de">' + esc(seen) + "</i></div>" : "") +
+      (it.x ? '<button type="button" class="vi-exbtn" aria-expanded="false"><span class="car" aria-hidden="true">▸</span> Beispiel</button>' +
+        '<div class="vi-ex"><div><p lang="de">' + esc(it.x[0]) + '</p><p class="en" lang="en">' + esc(it.x[1]) + "</p></div></div>" : "") +
+      "</li>";
+  }
+  function vGroup(g) {
+    var k = VKIND[g.kind] || VKIND.rel;
+    var q = fold(g.words.map(function (w) { return w.de + " " + w.en; }).join(" ") + " " + g.en + " " + (g.note || ""));
+    return '<li class="vg vg-' + esc(g.kind) + '" data-q="' + esc(q) + '"><div class="vg-kind">' + esc(k[0]) + ' <span lang="en">· ' + esc(k[1]) + "</span></div>" +
+      '<div class="vg-words" lang="de">' + g.words.map(function (w) { return esc(w.de); }).join(' <span class="arr" aria-label="und">' + (g.kind === "opp" ? "≠" : "↔") + "</span> ") + "</div>" +
+      '<div class="vg-en" lang="en">' + esc(g.en) + "</div>" +
+      '<ul class="vg-list">' + g.words.map(function (w) { return '<li><b lang="de">' + esc(w.de) + '</b> <span lang="en">' + esc(w.en) + "</span></li>"; }).join("") + "</ul>" +
+      (g.note ? '<div class="vg-note">' + esc(g.note) + "</div>" : "") + "</li>";
+  }
+  var vocabCat = "all";
+  function renderVocab(ex) {
+    var v = vocabData(ex), key = canon(ex);
+    $("vocabCount").textContent = v ? String(v.items.length) : "";
+    if (vocabFor === key) return;
+    vocabFor = key; $("vocabSearch").value = "";
+    if (!v || !v.items.length) {
+      $("vocabSub").textContent = ""; $("vocabChips").innerHTML = "";
+      $("vocabList").innerHTML = '<p class="vc-empty">Für diese Übung ist noch kein Wortschatz vorhanden.</p>'; return;
+    }
+    $("vocabSub").textContent = v.items.length + " Wörter & Ausdrücke aus dieser Übung";
+    var h = "", chips = [["all", "Alle", v.items.length]];
+    VCAT.forEach(function (c) {
+      var its = v.items.filter(function (i) { return i.c === c[0]; });
+      if (!its.length) return;
+      chips.push([c[0], c[1].split(" ")[0], its.length]);
+      h += '<section class="vc-sec" data-cat="' + c[0] + '"><h3>' + esc(c[1]) + ' <span class="vc-n">' + its.length + "</span></h3><ul>" + its.map(vItem).join("") + "</ul></section>";
+    });
+    if (v.groups.length) {
+      chips.splice(1, 0, ["G", "↔ Wortgruppen", v.groups.length]);
+      h += '<section class="vc-sec vc-groups" data-cat="G"><h3>↔ Ähnliche &amp; verwandte Wörter <span class="vc-n">' + v.groups.length + "</span></h3>" +
+        '<p class="vc-hint">Im Test steht oft ein anderes Wort als im Text. Diese Gruppen helfen, Umschreibungen zu erkennen.</p><ul>' + v.groups.map(vGroup).join("") + "</ul></section>";
+    }
+    if (!chips.some(function (c) { return c[0] === vocabCat; })) vocabCat = "all";
+    $("vocabChips").innerHTML = chips.map(function (c) {
+      return '<button type="button" class="vc-chip" data-cat="' + c[0] + '" aria-pressed="' + (c[0] === vocabCat) + '">' + esc(c[1]) + ' <span>' + c[2] + "</span></button>";
+    }).join("");
+    $("vocabList").innerHTML = h + '<p class="vc-empty vc-none" hidden>Keine Treffer. / No matches.</p>';
+    $("vocabList").scrollTop = 0;
+    filterVocab();
+  }
+  function filterVocab() {
+    var q = fold($("vocabSearch").value.trim()), any = false;
+    Array.prototype.forEach.call($("vocabList").querySelectorAll("section"), function (sec) {
+      var vis = 0, catOk = vocabCat === "all" || sec.getAttribute("data-cat") === vocabCat || !!q;
+      Array.prototype.forEach.call(sec.querySelectorAll("li[data-q]"), function (li) {
+        var on = catOk && (!q || li.getAttribute("data-q").indexOf(q) >= 0); li.hidden = !on; if (on) vis++;
+      });
+      sec.hidden = !vis; if (vis) any = true;
+    });
+    var none = $("vocabList").querySelector(".vc-none"); if (none) none.hidden = any;
+  }
+  $("vocabChips").onclick = function (e) {
+    var b = e.target.closest(".vc-chip"); if (!b) return;
+    vocabCat = b.getAttribute("data-cat");
+    Array.prototype.forEach.call($("vocabChips").children, function (c) { c.setAttribute("aria-pressed", String(c === b)); });
+    $("vocabSearch").value = ""; filterVocab(); $("vocabList").scrollTop = 0;
+  };
+  $("vocabBtn").onclick = function () { setVocab(!vocabOpen); };
+  $("vocabClose").onclick = function () { setVocab(false); };
+  $("vocabBackdrop").onclick = function () { setVocab(false); };
+  $("vocabSearch").oninput = filterVocab;
+  $("vocabList").onclick = function (e) {
+    var b = e.target.closest(".vi-exbtn"); if (!b) return;
+    var li = b.closest(".vi"), open = !li.classList.contains("ex-open");
+    li.classList.toggle("ex-open", open); b.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && vocabOpen && !mqDock.matches) setVocab(false); });
+  var onMq = function () { vocabOpen = mqDock.matches ? prefs.vocabOpen !== false : false; applyVocab(); };
+  if (mqDock.addEventListener) mqDock.addEventListener("change", onMq); else if (mqDock.addListener) mqDock.addListener(onMq);
+  applyVocab();
 
   // ---------- start ----------
   if (!ALL.length) { $("exercise").innerHTML = "<p>Die Übungsdaten (data/exercises.js) konnten nicht geladen werden.</p>"; return; }
