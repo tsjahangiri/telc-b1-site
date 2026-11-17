@@ -135,7 +135,7 @@
   }
 
   function renderLesen1(ex, st) {
-    var locked = st.checked || st.revealed;
+    var locked = lockedOf(st);
     var headLabel = function (k) { var h = ex.headings.find(function (x) { return x.key === k; }); return "<b>" + U(k) + "</b>) " + esc(h ? h.text : ""); };
     var h = '<div class="card"><h2>Überschriften</h2><ul class="headings-list">' + ex.headings.map(function (x) {
       return "<li><b>" + U(x.key) + ")</b> " + esc(x.text) + "</li>"; }).join("") + "</ul></div>";
@@ -150,7 +150,7 @@
   }
 
   function renderLesen2(ex, st) {
-    var locked = st.checked || st.revealed;
+    var locked = lockedOf(st);
     var h = '<div class="card reading">' + (ex.title ? '<div class="title">' + esc(ex.title) + "</div>" : "") +
       (ex.subtitle ? '<div class="subtitle">' + esc(ex.subtitle) + "</div>" : "") + paragraphs(ex.text) + "</div>";
     h += '<div class="questions"><h2>Aufgaben 6–10</h2>';
@@ -170,7 +170,7 @@
   }
 
   function renderLesen3(ex, st) {
-    var locked = st.checked || st.revealed;
+    var locked = lockedOf(st);
     var adLabel = function (k) { return k === "x" ? "<b>X</b> (keine passende Anzeige)" : "Anzeige <b>" + U(k) + "</b>"; };
     var h = '<div class="questions"><h2>Situationen 11–20: Welche Anzeige passt?</h2><div class="match-table">';
     ex.situations.forEach(function (s) {
@@ -250,7 +250,7 @@
   }
 
   function gapText(ex, st, optsFor, labelFor) {
-    var locked = st.checked || st.revealed;
+    var locked = lockedOf(st);
     var html = paragraphs(ex.text);
     return html.replace(/\[\[(\d+)\]\]/g, function (_, n) {
       var s = itemStatus(ex, st, n), a = st.answers[n], c = ex.solution[n];
@@ -289,7 +289,7 @@
     '<span class="en" lang="en">Original audio recordings are not available. This exercise currently supports text-based practice using the original PDF questions and official solutions.</span></div>';
   function rfLabel(k) { return k === "+" ? "<b>richtig (+)</b>" : "<b>falsch (−)</b>"; }
   function renderHoeren(ex, st) {
-    var locked = st.checked || st.revealed, n0 = ex.statements[0].num, n1 = ex.statements[ex.statements.length - 1].num;
+    var locked = lockedOf(st), n0 = ex.statements[0].num, n1 = ex.statements[ex.statements.length - 1].num;
     var h = '<div class="questions hv"><h2>Aufgaben ' + n0 + "–" + n1 + " · richtig oder falsch?</h2>";
     ex.statements.forEach(function (q) {
       var n = String(q.num), a = st.answers[n], c = ex.solution[n];
@@ -313,14 +313,18 @@
     var ex = list[idx], st = state(ex);
     var body = { lesen1: renderLesen1, lesen2: renderLesen2, lesen3: renderLesen3, sprach1: renderSprach1, sprach2: renderSprach2,
       hoeren1: renderHoeren, hoeren2: renderHoeren, hoeren3: renderHoeren }[ex.type](ex, st);
-    $("exercise").innerHTML = headerHtml(ex) + (areaOf(ex) === "hv" ? AUDIO_NOTICE : "") + scoreHtml(st) + body + notesHtml(ex);
+    $("exercise").innerHTML = trainerHtml(ex, st) + '<div class="ex-body">' + headerHtml(ex) + (areaOf(ex) === "hv" ? AUDIO_NOTICE : "") +
+      (examOn() ? "" : tipsHtml(ex)) + (inExam(ex) && T.exam.teilDone[ex.id] ? '<div class="notice exam-note">Teil abgegeben. Ergebnisse nach „Submit exam“.</div>' : "") +
+      scoreHtml(st) + resultHtml(ex, st) + body + notesHtml(ex) + "</div>";
+    decorate(ex, st); applyUnderlines(ex); syncTimers(ex); tickBar();
     $("position").innerHTML = '<span class="pl">Übung </span>' + (idx + 1) + '<span class="pl"> von </span><span class="ps">/</span>' + list.length;
     $("position").setAttribute("aria-label", "Übung " + (idx + 1) + " von " + list.length);
     $("prevBtn").disabled = idx === 0;
     $("nextBtn").disabled = idx === list.length - 1;
-    $("checkBtn").disabled = st.checked;
+    $("checkBtn").disabled = lockedOf(st);
     $("solutionBtn").textContent = st.revealed ? "Lösung zeigen ✓" : "Lösung zeigen";
-    $("solutionBtn").disabled = st.revealed;
+    $("solutionBtn").disabled = st.revealed || examOn();
+    $("resetBtn").disabled = examOn() && inExam(ex);
     prefs.current = ex.id; save(PREF_KEY, prefs);
     if (location.hash !== "#" + ex.id) history.replaceState(null, "", "#" + ex.id);
     document.title = TYPE_LABEL[ex.type] + " · Modelltest " + ex.paper.slice(1) + " – TELC B1";
@@ -358,17 +362,21 @@
     st.checked = true; st.score = score; st.total = n.length; persist(); render();
     var s = document.querySelector(".score"); if (s && s.scrollIntoView) s.scrollIntoView({ block: "center", behavior: "smooth" });
   }
-  function reveal() { var st = state(current()); st.revealed = true; persist(); render(); }
-  function resetEx() { var ex = current(); progress[canon(ex)] = { answers: {}, checked: false, revealed: false, score: null, total: null }; persist(); render(); }
+  function reveal() { if (examOn()) return; var st = state(current()); tpause(current().id); st.revealed = true; persist(); render(); }
+  function resetEx() {
+    var ex = current(), t = tget(ex.id); if (examOn() && inExam(ex)) return;
+    if (t.started && !confirm("Übung zurücksetzen? Antworten und Teil-Timer (" + fmt(tel(t)) + ") werden zurückgesetzt.")) return;
+    progress[canon(ex)] = { answers: {}, checked: false, revealed: false, score: null, total: null }; treset(ex.id); persist(); render();
+  }
   function go(d) { var n = idx + d; if (n < 0 || n >= list.length) return; idx = n; render(); $("main").focus(); window.scrollTo(0, 0); }
 
   document.addEventListener("change", function (e) {
     var t = e.target;
     if (t.closest && t.closest("#exercise") && t.getAttribute("data-n")) {
-      var st = state(current()); if (st.checked || st.revealed) return;
+      var st = state(current()); if (lockedOf(st)) return;
       st.answers[t.getAttribute("data-n")] = t.value || undefined;
       if (!t.value) delete st.answers[t.getAttribute("data-n")];
-      persist();
+      persist(); refreshCounts();
       if (current().type === "sprach2") {
         var used = {}; Object.keys(st.answers).forEach(function (k) { used[st.answers[k]] = true; });
         Array.prototype.forEach.call(document.querySelectorAll(".wordbank div"), function (d) {
@@ -379,7 +387,8 @@
   });
   $("prevBtn").onclick = function () { go(-1); };
   $("nextBtn").onclick = function () { go(1); };
-  $("checkBtn").onclick = check;
+  $("checkBtn").onclick = function () { submitTeil(); };
+  $("histBtn").onclick = function () { showHistory(); };
   $("solutionBtn").onclick = reveal;
   $("resetBtn").onclick = resetEx;
   $("ovList").onclick = function (e) {
@@ -434,6 +443,7 @@
   var vocabOpen = mqDock.matches ? prefs.vocabOpen !== false : false;
   var vocabFor = null;
   function fold(s) { return String(s || "").toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+  function azKey(w) { return String(w).replace(/^(der|die|das|sich)\s+/i, "").replace(/[·(]/g, "").toLowerCase(); }
   function vocabData(ex) { return VOC[canon(ex)] || null; }
   function applyVocab() {
     var docked = mqDock.matches;
@@ -454,9 +464,12 @@
   }
   function vItem(it) {
     var seen = it.seen && fold(it.seen.replace(/…/g, " ")).replace(/\s+/g, " ") !== fold(it.de) ? it.seen.replace(/…/g, " … ") : "";
-    return '<li class="vi" data-q="' + esc(fold([it.de, it.en, it.g, it.note, it.seen].join(" "))) + '">' +
+    return '<li class="vi' + (it.star ? " star" : "") + (it.basic ? " basic" : "") + (it.all ? " az" : "") + '" data-q="' + esc(fold([it.de, it.en, it.g, it.note, it.seen].join(" "))) + '">' +
       '<div class="vi-de" lang="de"><span class="vi-w">' + esc(it.de) + "</span>" + (it.g ? ' <span class="vi-g">' + esc(it.g) + "</span>" : "") +
-      (it.sep ? ' <span class="vi-tag" title="trennbares Verb (separable verb)">trennbar</span>' : "") + "</div>" +
+      (it.sep ? ' <span class="vi-tag" title="trennbares Verb (separable verb)">trennbar</span>' : "") +
+      (it.star ? ' <span class="vi-star" title="Kommt in ' + it.star + ' verschiedenen Übungen vor – lohnt sich für die Prüfung">⭐ Exam useful</span>' : "") +
+      (it.basic ? ' <span class="vi-basic" title="Grundwortschatz A1–A2">A1–A2</span>' : "") +
+      (it.para ? ' <span class="vi-para" title="Hat ein Wort mit ähnlicher Bedeutung in dieser Übung – siehe ↔ Wortgruppen">🔄 Paraphrase</span>' : "") + "</div>" +
       '<div class="vi-en" lang="en">' + esc(it.en) + "</div>" +
       (it.note ? '<div class="vi-note">' + esc(it.note) + "</div>" : "") +
       (seen ? '<div class="vi-seen">im Text: <i lang="de">' + esc(seen) + "</i></div>" : "") +
@@ -483,18 +496,30 @@
       $("vocabSub").textContent = ""; $("vocabChips").innerHTML = "";
       $("vocabList").innerHTML = '<p class="vc-empty">Für diese Übung ist noch kein Wortschatz vorhanden.</p>'; return;
     }
-    $("vocabSub").textContent = v.items.length + " Wörter & Ausdrücke aus dieser Übung";
+    var nb = v.items.filter(function (i) { return i.basic && !i.all; }).length, nall = v.items.filter(function (i) { return i.all; }).length;
+    $("vocabSub").textContent = (v.items.length - nall) + " Lernwörter (davon " + nb + " A1–A2) + " + nall + " weitere Wörter A–Z – alle Wörter dieser Übung";
     var h = "", chips = [["all", "Alle", v.items.length]];
     VCAT.forEach(function (c) {
-      var its = v.items.filter(function (i) { return i.c === c[0]; });
+      var its = v.items.filter(function (i) { return i.c === c[0] && !i.basic && !i.all; }).concat(v.items.filter(function (i) { return i.c === c[0] && i.basic && !i.all; }));
       if (!its.length) return;
       chips.push([c[0], c[1].split(" ")[0], its.length]);
       h += '<section class="vc-sec" data-cat="' + c[0] + '"><h3>' + esc(c[1]) + ' <span class="vc-n">' + its.length + "</span></h3><ul>" + its.map(vItem).join("") + "</ul></section>";
     });
+    var nStar = v.items.filter(function (i) { return i.star; }).length, nBasic = v.items.filter(function (i) { return i.basic; }).length;
+    var nAll = v.items.filter(function (i) { return i.all; }).length;
+    nBasic = v.items.filter(function (i) { return i.basic && !i.all; }).length;
+    if (nBasic) chips.splice(1, 0, ["B1", "B1-Wörter", v.items.length - nBasic - nAll], ["A2", "A1–A2 Basis", nBasic]);
+    if (nStar) chips.splice(1, 0, ["S", "⭐ Exam useful", nStar]);
     if (v.groups.length) {
-      chips.splice(1, 0, ["G", "↔ Wortgruppen", v.groups.length]);
+      chips.splice(1 + (nStar ? 1 : 0) + (nBasic ? 2 : 0), 0, ["G", "↔ Wortgruppen", v.groups.length]);
       h += '<section class="vc-sec vc-groups" data-cat="G"><h3>↔ Ähnliche &amp; verwandte Wörter <span class="vc-n">' + v.groups.length + "</span></h3>" +
         '<p class="vc-hint">Im Test steht oft ein anderes Wort als im Text. Diese Gruppen helfen, Umschreibungen zu erkennen.</p><ul>' + v.groups.map(vGroup).join("") + "</ul></section>";
+    }
+    var az = v.items.filter(function (i) { return i.all; }).sort(function (a, b) { return azKey(a.de).localeCompare(azKey(b.de), "de"); });
+    if (az.length) {
+      chips.push(["Z", "Alle Wörter A–Z", az.length]);
+      h += '<section class="vc-sec vc-az" data-cat="Z"><h3>Alle weiteren Wörter aus dem Text (A–Z) <span class="vc-n">' + az.length + "</span></h3>" +
+        '<p class="vc-hint">Jedes weitere Wort dieser Übung – mit Grundform und Bedeutung. Namen von Personen, Orten und Firmen sind nicht aufgeführt.</p><ul>' + az.map(vItem).join("") + "</ul></section>";
     }
     if (!chips.some(function (c) { return c[0] === vocabCat; })) vocabCat = "all";
     $("vocabChips").innerHTML = chips.map(function (c) {
@@ -507,9 +532,10 @@
   function filterVocab() {
     var q = fold($("vocabSearch").value.trim()), any = false;
     Array.prototype.forEach.call($("vocabList").querySelectorAll("section"), function (sec) {
-      var vis = 0, catOk = vocabCat === "all" || sec.getAttribute("data-cat") === vocabCat || !!q;
+      var vis = 0, catOk = vocabCat === "all" || vocabCat === "S" || vocabCat === "B1" || vocabCat === "A2" || sec.getAttribute("data-cat") === vocabCat || !!q;
       Array.prototype.forEach.call(sec.querySelectorAll("li[data-q]"), function (li) {
-        var on = catOk && (!q || li.getAttribute("data-q").indexOf(q) >= 0); li.hidden = !on; if (on) vis++;
+        var on = catOk && (!q || li.getAttribute("data-q").indexOf(q) >= 0) && (vocabCat !== "S" || !!q || li.classList.contains("star")) &&
+          (vocabCat !== "A2" || !!q || li.classList.contains("basic") && !li.classList.contains("az")) && (vocabCat !== "B1" || !!q || li.classList.contains("vi") && !li.classList.contains("basic") && !li.classList.contains("az")); li.hidden = !on; if (on) vis++;
       });
       sec.hidden = !vis; if (vis) any = true;
     });
@@ -535,8 +561,453 @@
   if (mqDock.addEventListener) mqDock.addEventListener("change", onMq); else if (mqDock.addListener) mqDock.addListener(onMq);
   applyVocab();
 
+
+  // =====================================================================
+  // ---------- Timing · Exam mode · Mark for review · Underline · History ----------
+  // =====================================================================
+  var STRAT = window.STRATEGY || { timing: { teile: {}, areas: {} }, teile: {}, exTips: {}, general: {} };
+  var TKEY = "telcB1.timing.v1", UKEY = "telcB1.underline.v1";
+  var T = load(TKEY, null) || {};
+  T.teil = T.teil || {}; T.history = T.history || []; T.exam = T.exam || null;
+  var UL = load(UKEY, {});
+  var ulMode = false;
+  function now() { return Date.now(); }
+  function saveT() { T.lastSeen = now(); save(TKEY, T); }
+  // after the page was closed for more than 2 minutes, running timers are paused at the moment of closing
+  (function () {
+    var gap = T.lastSeen ? now() - T.lastSeen : 0;
+    if (gap <= 120000) return;
+    var cut = T.lastSeen;
+    Object.keys(T.teil).forEach(function (k) { var t = T.teil[k]; if (t.since) { t.elapsed += Math.max(0, cut - t.since); t.since = null; t.autoPaused = true; } });
+    if (T.exam && T.exam.since) { T.exam.elapsed += Math.max(0, cut - T.exam.since); T.exam.since = null; T.exam.autoPaused = true; }
+    saveT();
+  })();
+  window.addEventListener("pagehide", saveT);
+
+  function cfgTeil(type) { return (STRAT.timing.teile || {})[type] || { minutes: 15, official: false, items: 0 }; }
+  function allocMs(type) { return Math.round(cfgTeil(type).minutes * 60000); }
+  function tget(id) { return T.teil[id] || (T.teil[id] = { elapsed: 0, since: null, started: false, done: false }); }
+  function tel(t) { return Math.max(0, t.elapsed + (t.since ? Math.max(0, now() - t.since) : 0)); }
+  function trun(id) { var t = tget(id); if (!t.since && !t.done) { t.since = now(); t.started = true; t.autoPaused = false; t.navPaused = false; saveT(); } }
+  function tpause(id, why) { var t = T.teil[id]; if (t && t.since) { t.elapsed += now() - t.since; t.since = null; if (why) t[why] = true; saveT(); } }
+  function treset(id) { T.teil[id] = { elapsed: 0, since: null, started: false, done: false }; saveT(); }
+  function examOn() { return !!(T.exam && !T.exam.submitted); }
+  function examEl() { var e = T.exam; return e ? Math.max(0, e.elapsed + (e.since ? Math.max(0, now() - e.since) : 0)) : 0; }
+  function examAlloc(area) { var a = (STRAT.timing.areas || {})[area]; return Math.round((a ? a.minutes : 90) * 60000); }
+  function inExam(ex) { return examOn() && ex && T.exam.ids.indexOf(ex.id) >= 0; }
+  function anyRunning() { return (T.exam && T.exam.since) || Object.keys(T.teil).some(function (k) { return T.teil[k].since; }); }
+  setInterval(function () { if (anyRunning()) saveT(); }, 15000);
+
+  function fmt(ms) { ms = Math.max(0, Math.round(ms / 1000)); var m = Math.floor(ms / 60), s = ms % 60; return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s; }
+  function fmtMin(min) { return min < 1 ? Math.round(min * 60) + " S" : min + " MIN"; }
+  function lockedOf(st) { return st.checked || st.revealed || !!st.locked; }
+
+  function paperTeile(ex) { return ALL.filter(function (e) { return e.paper === ex.paper && areaOf(e) === areaOf(ex); }); }
+  function teilName(e) { return SHORT[e.type] + (e.id.slice(-1) === "b" ? "b" : ""); }
+  function answeredOf(e) { var st = progress[canon(e)] || { answers: {} }; return Object.keys(e.solution).filter(function (n) { return st.answers && st.answers[n]; }).length; }
+  function flagsOf(e) { var st = progress[canon(e)] || {}; return Object.keys(st.flags || {}).filter(function (n) { return st.flags[n]; }).map(Number).sort(function (a, b) { return a - b; }); }
+  function missingOf(e) { var st = progress[canon(e)] || { answers: {} }; return nums(e).filter(function (n) { return !(st.answers && st.answers[n]); }); }
+
+  // navigate to an exact exercise id, even if duplicates are hidden or a filter is active
+  function gotoId(id) {
+    var target = ALL.find(function (e) { return e.id === id; }); if (!target) return;
+    if (target.duplicate_of && !prefs.showDupes) { prefs.showDupes = true; $("showDupes").checked = true; }
+    if (prefs.type !== "all" && prefs.type !== target.type) prefs.type = "all";
+    if (areaOf(target) !== prefs.area) prefs.area = areaOf(target);
+    save(PREF_KEY, prefs); syncAreaUi(); list = visibleList();
+    idx = Math.max(0, list.findIndex(function (e) { return e.id === id; })); render(); window.scrollTo(0, 0);
+  }
+
+  // timers follow the exercise on screen: practice → leaving a running Teil pauses it; exam → only the Teil on screen runs
+  var shownId = null;
+  function syncTimers(ex) {
+    if (shownId && shownId !== ex.id && !examOn()) tpause(shownId, "navPaused");
+    if (examOn()) {
+      T.exam.ids.forEach(function (id) { if (id !== ex.id) tpause(id); });
+      if (inExam(ex) && T.exam.since && !T.exam.teilDone[ex.id]) trun(ex.id);
+    }
+    shownId = ex.id;
+  }
+
+  // ---------- trainer bar ----------
+  function trainerHtml(ex, st) {
+    var teile = paperTeile(ex), area = areaOf(ex), c = cfgTeil(ex.type), t = tget(ex.id), ex_on = examOn(), mine = inExam(ex);
+    var tabs = teile.map(function (e) {
+      var on = e.id === ex.id, done = (progress[canon(e)] || {}).checked || (ex_on && T.exam.teilDone[e.id]);
+      return '<button type="button" class="tt-tab' + (on ? " on" : "") + (done ? " done" : "") + '" data-goto="' + e.id + '">' + esc(teilName(e)) + " · " + answeredOf(e) + "/" + nums(e).length + "</button>";
+    }).join("");
+    var examBox;
+    if (ex_on) {
+      var other = T.exam.paper !== ex.paper || T.exam.area !== area;
+      examBox = '<div class="tt-exam running"><span class="tt-lab">EXAM · MT ' + esc(T.exam.paper.slice(1)) + '</span><span class="tt-time" id="examTime"></span><span class="tt-sub" id="examSub"></span>' +
+        (other ? '<button type="button" class="btn sm" data-goto="' + T.exam.ids[0] + '">↩ Zur Prüfung</button>' :
+          '<button type="button" class="btn sm" id="examPause"></button>') + "</div>";
+    } else {
+      var src = (STRAT.timing.areas || {})[area] || {};
+      examBox = '<div class="tt-exam"><span class="tt-lab" title="' + esc(src.source || "") + '">EXAM' + (area === "hv" ? " · LESEZEIT" : "") + (src.official ? ' <i class="off">offiziell</i>' : "") + '</span><span class="tt-time">' + fmt(examAlloc(area)) +
+        '</span><button type="button" class="btn sm" id="examStart">▶ Start exam</button>' +
+        (T.exam && T.exam.submitted ? '<button type="button" class="btn sm ghost" id="examLast" title="Letzte Prüfungsauswertung">📊</button>' : "") + "</div>";
+    }
+    var label = SHORT[ex.type].replace("Sprachb.", "Sprachbausteine").replace("Lesen", "Lesen").toUpperCase() + " (" + fmtMin(c.minutes) + ")";
+    var badge = c.official ? '<i class="off" title="' + esc(c.note || "") + '">offiziell</i>' : '<i class="rec" title="Empfohlene Übungszeit – keine offizielle TELC-Vorgabe">Empfehlung</i>';
+    var ctrl;
+    if (ex_on && mine) ctrl = T.exam.teilDone[ex.id] ? '<span class="tt-note">abgegeben</span>' : '<span class="tt-note">läuft mit der Prüfung</span>';
+    else if (ex_on) ctrl = '<span class="tt-note">nicht Teil der laufenden Prüfung</span>';
+    else if (t.done) ctrl = '<button type="button" class="btn sm" data-t="reset">↺ Reset</button>';
+    else if (t.since) ctrl = '<button type="button" class="btn sm" data-t="pause">⏸ Pause</button><button type="button" class="btn sm ghost" data-t="reset">↺</button>';
+    else if (t.started) ctrl = '<button type="button" class="btn sm" data-t="start">▶ Resume</button><button type="button" class="btn sm ghost" data-t="reset">↺</button>';
+    else ctrl = '<button type="button" class="btn sm" data-t="start">▶ Start Teil</button>';
+    var submitted = st.checked || (ex_on && T.exam.teilDone[ex.id]);
+    var flags = flagsOf(ex), ans = answeredOf(ex), tot = nums(ex).length;
+    return '<div class="trainer' + (ex_on ? " exam" : "") + '">' +
+      '<div class="tt-row"><div class="tt-tabs" role="tablist" aria-label="Teile dieses Modelltests">' + tabs + "</div>" + examBox + "</div>" +
+      '<div class="tt-row"><div class="tt-teil" id="teilBox"><span class="tt-lab">' + esc(label) + " " + badge + '</span><span class="tt-time" id="teilTime"></span><span class="tt-sub" id="teilSub"></span>' + ctrl +
+      '<button type="button" class="btn sm ok" id="submitTeil"' + (submitted || st.revealed ? " disabled" : "") + ">✓ Submit " + esc(teilName(ex).replace("Sprachb. ", "SB ")) + "</button></div>" +
+      '<span class="tt-count" id="ttCount">' + ans + "/" + tot + " answered" + (flags.length ? ' · <b class="fl">⚑ ' + flags.join(", ") + "</b>" : "") + "</span>" +
+      '<button type="button" class="btn sm' + (ulMode ? " on" : "") + '" id="ulBtn" aria-pressed="' + ulMode + '" title="Text markieren: Wörter auswählen. Klick auf eine Markierung entfernt sie.">✏️ Underline</button>' +
+      (ulMode ? '<button type="button" class="link-btn sm" id="ulClear">Markierungen löschen</button>' : "") +
+      '<button type="button" class="btn sm ghost" id="histBtn2" title="Verlauf / Zeitstatistik">📊</button>' +
+      (ex_on && !(T.exam.paper !== ex.paper || T.exam.area !== area) ? '<button type="button" class="btn sm ok" id="examSubmit">Submit exam</button><button type="button" class="link-btn sm" id="examCancel">Prüfung abbrechen</button>' : "") +
+      "</div></div>";
+  }
+
+  function tickBar() {
+    var ex = current(); if (!ex) return;
+    var el = $("teilTime");
+    if (el) {
+      var t = tget(ex.id), a = allocMs(ex.type), e = tel(t), rem = a - e, box = $("teilBox"), sub = $("teilSub");
+      el.textContent = fmt(rem > 0 ? rem : 0);
+      var state = !t.started ? "idle" : rem > 120000 || (a <= 120000 && rem > a / 4) ? "run" : rem > 0 ? "warn" : "over";
+      box.className = "tt-teil s-" + state + (t.started && !t.since && !t.done ? " paused" : "");
+      sub.innerHTML = state === "warn" ? fmt(rem) + " remaining" : state === "over" ? (e - a < 3000 && t.since ? "TIME REACHED" : "<b>+" + fmt(e - a) + "</b> OVERTIME") :
+        t.done ? "your time " + fmt(e) : (t.started && !t.since ? "pausiert" + (t.autoPaused ? " (Seite war geschlossen)" : "") : "");
+    }
+    var xe = $("examTime");
+    if (xe && T.exam) {
+      var ea = examAlloc(T.exam.area), ee = examEl(), er = ea - ee;
+      xe.textContent = fmt(er > 0 ? er : 0);
+      $("examSub").innerHTML = er <= 0 ? "<b>+" + fmt(ee - ea) + "</b> OVERTIME" : er <= 300000 ? fmt(er) + " remaining" : T.exam.since ? "" : "pausiert";
+      xe.parentNode.classList.toggle("over", er <= 0); xe.parentNode.classList.toggle("warn", er > 0 && er <= 300000);
+      var pb = $("examPause"); if (pb) pb.textContent = T.exam.since ? "⏸ Pause" : "▶ Resume";
+    }
+  }
+  setInterval(tickBar, 250);
+
+  function refreshCounts() {
+    var ex = current(); if (!ex) return;
+    var c = $("ttCount"); if (!c) return;
+    var flags = flagsOf(ex);
+    c.innerHTML = answeredOf(ex) + "/" + nums(ex).length + " answered" + (flags.length ? ' · <b class="fl">⚑ ' + flags.join(", ") + "</b>" : "");
+    var tab = document.querySelector('.tt-tab[data-goto="' + ex.id + '"]'); if (tab) tab.textContent = teilName(ex) + " · " + answeredOf(ex) + "/" + nums(ex).length;
+  }
+
+  // ---------- mark for review (⚑) ----------
+  function decorate(ex, st) {
+    if (st.checked) return;
+    var add = function (host, n, cls) {
+      if (!host || host.querySelector(".flag")) return;
+      var b = document.createElement("button"); b.type = "button"; b.className = "flag " + (cls || "") + (st.flags && st.flags[n] ? " on" : "");
+      b.setAttribute("data-flag", n); b.title = "Für später markieren (Mark for review)"; b.setAttribute("aria-label", "Aufgabe " + n + " markieren"); b.textContent = "⚑";
+      host.appendChild(b);
+    };
+    Array.prototype.forEach.call(document.querySelectorAll("#exercise .q[role=radiogroup]"), function (q) {
+      var i = q.querySelector("input[data-n]"); if (i) add(q.querySelector(".q-stem"), i.getAttribute("data-n"));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#exercise .row"), function (r) {
+      var s = r.querySelector("select[data-n]"); if (s) add(r.querySelector(".q-num"), s.getAttribute("data-n"));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#exercise .gap"), function (g) {
+      var s = g.querySelector("select[data-n]"); if (s) add(g, s.getAttribute("data-n"), "in-gap");
+    });
+  }
+
+  // ---------- underline ----------
+  var UL_SEL = ".reading, .q-stem, .match-table .row > div:nth-child(2), .headings-list, .ad, .gap-text, .instructions";
+  function ulHosts() { return Array.prototype.slice.call(document.querySelectorAll("#exercise .ex-body")[0] ? document.querySelectorAll("#exercise .ex-body " + UL_SEL.split(", ").join(", #exercise .ex-body ")) : []); }
+  function textNodes(root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) {
+      return n.parentNode.closest("select, option, button, .flag, .fix, .gnum, .ad-key") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
+    var a = [], n; while ((n = w.nextNode())) a.push(n); return a;
+  }
+  function offsetIn(root, node, off) {
+    var o = 0, ns = textNodes(root);
+    for (var i = 0; i < ns.length; i++) { if (ns[i] === node) return o + off; o += ns[i].nodeValue.length; }
+    return -1;
+  }
+  function wrapRange(root, s, e) {
+    var o = 0;
+    textNodes(root).forEach(function (n) {
+      var len = n.nodeValue.length, a = Math.max(s, o), b = Math.min(e, o + len);
+      if (a < b) {
+        var r = document.createRange(); r.setStart(n, a - o); r.setEnd(n, b - o);
+        var m = document.createElement("mark"); m.className = "ul"; m.setAttribute("data-ul", s + ":" + e);
+        try { r.surroundContents(m); } catch (err) { /* ignore */ }
+      }
+      o += len;
+    });
+  }
+  function applyUnderlines(ex) {
+    var hosts = ulHosts(), list_ = UL[ex.id] || [];
+    list_.forEach(function (u) { if (hosts[u[0]]) wrapRange(hosts[u[0]], u[1], u[2]); });
+  }
+  function saveUl() { save(UKEY, UL); }
+  document.addEventListener("mouseup", function () { if (ulMode) setTimeout(captureSelection, 0); });
+  document.addEventListener("touchend", function () { if (ulMode) setTimeout(captureSelection, 50); });
+  function captureSelection() {
+    var sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    var r = sel.getRangeAt(0), hosts = ulHosts();
+    var hi = hosts.findIndex(function (h) { return h.contains(r.startContainer); }); if (hi < 0) return;
+    var host = hosts[hi], endNode = host.contains(r.endContainer) ? r.endContainer : null;
+    var startNode = r.startContainer, so = r.startOffset;
+    if (startNode.nodeType !== 3) { var tn = textNodes(startNode)[0]; if (!tn) return; startNode = tn; so = 0; }
+    var s = offsetIn(host, startNode, so), e;
+    if (endNode && endNode.nodeType === 3) e = offsetIn(host, endNode, r.endOffset);
+    else { var all = textNodes(host); e = all.reduce(function (x, n) { return x + n.nodeValue.length; }, 0); }
+    if (s < 0 || e <= s) return;
+    var ex = current(); (UL[ex.id] = UL[ex.id] || []).push([hi, s, e]); saveUl();
+    sel.removeAllRanges(); wrapRange(host, s, e);
+  }
+  document.addEventListener("click", function (e) {
+    var m = e.target.closest && e.target.closest("mark.ul");
+    if (!m || !ulMode) return;
+    var ex = current(), hosts = ulHosts(), hi = hosts.findIndex(function (h) { return h.contains(m); }), key = m.getAttribute("data-ul").split(":").map(Number);
+    UL[ex.id] = (UL[ex.id] || []).filter(function (u) { return !(u[0] === hi && u[1] === key[0] && u[2] === key[1]); }); saveUl(); render();
+  });
+
+  // ---------- submit Teil ----------
+  function scoreOf(ex, st) {
+    var n = nums(ex), c = 0, w = 0, u = 0;
+    n.forEach(function (k) { var a = st.answers[k]; if (!a) u++; else if (a === ex.solution[k]) c++; else w++; });
+    return { correct: c, wrong: w, unanswered: u, total: n.length };
+  }
+  function confirmGaps(e) {
+    var miss = missingOf(e), fl = flagsOf(e);
+    if (!miss.length && !fl.length) return true;
+    return confirm((fl.length ? "⚑ Markiert zur Kontrolle: " + fl.join(", ") + "\n" : "") + (miss.length ? "Unbeantwortet: " + miss.join(", ") + "\n" : "") +
+      "\nTrotzdem abgeben? (Submit anyway?)");
+  }
+  function record(ex, st, mode) {
+    var t = tget(ex.id), s = scoreOf(ex, st), a = allocMs(ex.type);
+    var att = { id: "a" + now().toString(36) + Math.random().toString(36).slice(2, 5), date: new Date().toISOString(), ex: ex.id, paper: ex.paper, type: ex.type,
+      alloc: a, time: t.started ? tel(t) : null, correct: s.correct, wrong: s.wrong, unanswered: s.unanswered, total: s.total,
+      acc: Math.round(100 * s.correct / s.total), mode: mode, reasons: [] };
+    T.history.push(att); if (T.history.length > 500) T.history = T.history.slice(-500);
+    return att;
+  }
+  function submitTeil() {
+    var ex = current(), st = state(ex);
+    if (st.checked || st.revealed) return;
+    if (examOn() && inExam(ex)) {
+      if (T.exam.teilDone[ex.id]) return;
+      if (!confirmGaps(ex)) return;
+      tpause(ex.id); tget(ex.id).done = true; T.exam.teilDone[ex.id] = true; st.locked = true; persist(); saveT();
+      var next = T.exam.ids.find(function (id) { return !T.exam.teilDone[id]; });
+      if (next) gotoId(next); else render();
+      return;
+    }
+    if (!confirmGaps(ex)) return;
+    var t = tget(ex.id); tpause(ex.id); if (t.started) t.done = true;
+    var s = scoreOf(ex, st); st.checked = true; st.score = s.correct; st.total = s.total; st.flags = {};
+    var att = record(ex, st, "practice"); st.attemptId = att.id; persist(); saveT(); render();
+    var r = document.querySelector(".result"); if (r && r.scrollIntoView) r.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  // ---------- result card + "why slow?" ----------
+  var REASONS = [["vocab", "Unknown vocabulary"], ["reread", "I reread the text too many times"], ["find", "I could not find the relevant part"],
+    ["similar", "Two answers looked similar"], ["onequestion", "I spent too long on one question"], ["translate", "I translated sentences into English"], ["other", "Other"]];
+  function focusMsg(att) {
+    if (att.time == null) return "Start the Teil timer next time — then you can see how your speed changes.";
+    var over = att.time > att.alloc, acc = att.acc;
+    if (acc >= 80 && over) return "You are accurate, but currently too slow. Next time: use the stuck rule — after ~1 minute on one question, choose, mark ⚑ and move on.";
+    if (acc >= 80) return "Accurate and within the time. Next step: keep this accuracy and try to finish 1–2 minutes earlier to have a reserve.";
+    if (acc < 60 && over) return "Both time and accuracy need work. Don't read every word: follow the Teil strategy (💡) step by step and look only for the key information.";
+    if (acc < 60) return "Your speed is good, but accuracy needs improvement. Use the remaining time to prove each answer with a sentence from the text.";
+    return over ? "Accuracy is OK, but you are over the plan. Find the relevant sentence faster: underline 2–3 keywords per question and scan for the same idea."
+      : "On time; accuracy can still improve. Check the common traps for this Teil in 💡 Tips & Strategy.";
+  }
+  function resultHtml(ex, st) {
+    if (!st.checked || !st.attemptId) return "";
+    var att = T.history.find(function (a) { return a.id === st.attemptId; }); if (!att) return "";
+    var timeRow = att.time == null ? '<div class="r-k">TIME</div><div class="r-v">– <span class="muted">(timer not used)</span></div>' :
+      '<div class="r-k">TIME</div><div class="r-v"><b>' + fmt(att.time) + "</b> / " + fmt(att.alloc) + " " +
+      (att.time > att.alloc ? '<span class="bad">+' + fmt(att.time - att.alloc) + " overtime</span>" : '<span class="good">' + fmt(att.alloc - att.time) + " saved</span>") + "</div>";
+    var over = att.time != null && att.time > att.alloc;
+    return '<div class="result card" data-att="' + att.id + '"><div class="r-head">' + esc(TYPE_LABEL[ex.type]).toUpperCase() + " · RESULT" + (att.mode === "exam" ? " (Exam)" : "") + "</div>" +
+      '<div class="r-grid">' + timeRow + '<div class="r-k">ACCURACY</div><div class="r-v"><b>' + att.correct + " / " + att.total + "</b> · " + att.acc + " %" +
+      ' <span class="muted">(falsch ' + att.wrong + ", leer " + att.unanswered + ")</span></div>" +
+      '<div class="r-k">FOCUS</div><div class="r-v">' + esc(focusMsg(att)) + "</div></div>" +
+      '<details class="why"' + (over ? " open" : "") + "><summary>" + (over ? "Why did this Teil take longer?" : "Anything that slowed you down? (optional)") + "</summary>" +
+      '<div class="why-list">' + REASONS.map(function (r) { return '<label><input type="checkbox" data-reason="' + r[0] + '"' + (att.reasons.indexOf(r[0]) >= 0 ? " checked" : "") + "> " + esc(r[1]) + "</label>"; }).join("") +
+      '</div><p class="muted small">Saved only in this browser. See the pattern in 📊 Verlauf.</p></details></div>';
+  }
+  document.addEventListener("change", function (e) {
+    var cb = e.target; if (!cb.getAttribute || !cb.getAttribute("data-reason")) return;
+    var id = cb.closest(".result, .sum-why").getAttribute("data-att"), r = cb.getAttribute("data-reason");
+    T.history.filter(function (a) { return a.id === id || a.exam === id; }).forEach(function (att) {
+      att.reasons = att.reasons.filter(function (x) { return x !== r; }); if (cb.checked) att.reasons.push(r);
+    });
+    saveT();
+  });
+
+  // ---------- exam ----------
+  function startExam() {
+    var ex = current(), teile = paperTeile(ex), area = areaOf(ex);
+    var used = teile.filter(function (e) { var st = progress[canon(e)]; return st && (st.checked || st.revealed || Object.keys(st.answers || {}).length); });
+    var msg = "Prüfung starten: Modelltest " + ex.paper.slice(1) + " · " + teile.map(teilName).join(", ") + "\n\n" +
+      "Zeit: " + fmt(examAlloc(area)) + (area === "ls" ? " (offiziell: 90 Minuten Leseverstehen und Sprachbausteine)" : " (nur Lesezeit – kein Audio vorhanden)") + "\n" +
+      "Während der Prüfung sind Wortschatz, Tipps und Lösungen ausgeblendet. Ergebnisse gibt es nach „Submit exam“." +
+      (used.length ? "\n\nAchtung: Bisherige Antworten in " + used.map(teilName).join(", ") + " werden zurückgesetzt." : "");
+    if (!confirm(msg)) return;
+    teile.forEach(function (e) { progress[canon(e)] = { answers: {}, checked: false, revealed: false, score: null, total: null }; treset(e.id); });
+    persist();
+    T.exam = { id: "x" + now().toString(36), paper: ex.paper, area: area, ids: teile.map(function (e) { return e.id; }), elapsed: 0, since: now(), started: new Date().toISOString(), teilDone: {}, submitted: false };
+    saveT(); applyMode(); gotoId(teile[0].id);
+  }
+  function submitExam() {
+    if (!examOn()) return;
+    var miss = [], fl = [];
+    T.exam.ids.forEach(function (id) { var e = ALL.find(function (x) { return x.id === id; }); var m = missingOf(e), f = flagsOf(e);
+      if (m.length) miss.push(teilName(e) + ": " + m.join(", ")); if (f.length) fl.push(teilName(e) + ": " + f.join(", ")); });
+    if (!confirm("Prüfung abgeben? (Submit exam)\n\n" + (fl.length ? "⚑ Markiert: " + fl.join(" · ") + "\n" : "") + (miss.length ? "Unbeantwortet: " + miss.join(" · ") + "\n" : "Alle Aufgaben beantwortet.\n"))) return;
+    if (T.exam.since) { T.exam.elapsed += now() - T.exam.since; T.exam.since = null; }
+    var rows = [];
+    T.exam.ids.forEach(function (id) {
+      var e = ALL.find(function (x) { return x.id === id; }), st = state(e), t = tget(id);
+      tpause(id); t.done = true; T.exam.teilDone[id] = true;
+      var s = scoreOf(e, st); st.checked = true; st.locked = false; st.score = s.correct; st.total = s.total; st.flags = {};
+      var att = record(e, st, "exam"); att.exam = T.exam.id; st.attemptId = att.id; rows.push(att.id);
+    });
+    T.exam.submitted = true; T.exam.attempts = rows; T.exam.total = T.exam.elapsed; persist(); saveT(); applyMode(); render(); showSummary(T.exam);
+  }
+  function cancelExam() {
+    if (!examOn() || !confirm("Prüfung abbrechen? Die Zeit wird nicht gespeichert. Deine Antworten bleiben erhalten.")) return;
+    T.exam.ids.forEach(function (id) { tpause(id); treset(id); var st = progress[canon(ALL.find(function (x) { return x.id === id; }))]; if (st) st.locked = false; });
+    T.exam = null; persist(); saveT(); applyMode(); render();
+  }
+  function applyMode() {
+    var on = examOn(); document.body.classList.toggle("exam-on", on);
+    if (on && vocabOpen && !mqDock.matches) { vocabOpen = false; applyVocab(); }
+  }
+
+  // ---------- summary + history (modal) ----------
+  function reasonStats(atts) {
+    var c = {}, n = 0; atts.forEach(function (a) { (a.reasons || []).forEach(function (r) { c[r] = (c[r] || 0) + 1; n++; }); });
+    return { n: n, list: REASONS.map(function (r) { return [r[1], c[r[0]] || 0, n ? Math.round(100 * (c[r[0]] || 0) / n) : 0, r[0]]; }).filter(function (x) { return x[1]; }).sort(function (a, b) { return b[1] - a[1]; }) };
+  }
+  function modal(html) {
+    var m = $("ttModal");
+    if (!m) { m = document.createElement("div"); m.id = "ttModal"; m.className = "tt-modal"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); document.body.appendChild(m);
+      m.addEventListener("click", function (e) { if (e.target === m || e.target.closest(".tt-close")) m.hidden = true; }); }
+    m.innerHTML = '<div class="tt-dialog"><button type="button" class="icon-btn tt-close" aria-label="Schließen">✕</button>' + html + "</div>"; m.hidden = false;
+    var c = m.querySelector(".tt-close"); if (c) c.focus();
+  }
+  document.addEventListener("keydown", function (e) { var m = $("ttModal"); if (e.key === "Escape" && m && !m.hidden) m.hidden = true; });
+  function showSummary(x) {
+    var atts = T.history.filter(function (a) { return a.exam === x.id; });
+    var rows = atts.map(function (a) {
+      var over = a.time != null && a.time > a.alloc;
+      return "<tr><td>" + esc(TYPE_LABEL[a.type]) + "</td><td><b>" + a.correct + "/" + a.total + "</b> <span class=muted>" + a.acc + " %</span></td><td>" + (a.time == null ? "–" : fmt(a.time)) +
+        (over ? ' <span class="bad">+' + fmt(a.time - a.alloc) + "</span>" : a.time != null ? ' <span class="muted">/ ' + fmt(a.alloc) + "</span>" : "") + "</td></tr>";
+    }).join("");
+    var totC = atts.reduce(function (s, a) { return s + a.correct; }, 0), totN = atts.reduce(function (s, a) { return s + a.total; }, 0);
+    var tried = atts.filter(function (a) { return a.unanswered < a.total; }), skipped = atts.filter(function (a) { return a.unanswered === a.total; });
+    var worst = tried.slice().sort(function (a, b) { var f = function (z) { return z.acc / 100 - (z.time != null ? Math.max(0, z.time / z.alloc - 1) : 0); }; return f(a) - f(b); })[0];
+    var rs = reasonStats(T.history);
+    var weak = rs.n ? "“" + rs.list[0][0] + "” slowed you down most often (" + rs.list[0][2] + " % of your ticks in all attempts)." : "Not enough self-assessment yet — tick the reasons below or after each Teil.";
+    var goal = !worst ? "" : worst.time != null && worst.time > worst.alloc ?
+      "Finish " + TYPE_LABEL[worst.type] + " within " + fmt(worst.alloc) + " while keeping at least " + Math.max(60, Math.min(100, worst.acc)) + " % accuracy." :
+      "Raise " + TYPE_LABEL[worst.type] + " to at least " + Math.max(80, worst.acc + 10 > 100 ? 100 : worst.acc + 10) + " % accuracy within " + fmt(worst.alloc) + ".";
+    modal('<h2>TELC B1 PRACTICE SUMMARY</h2><p class="muted">Modelltest ' + esc(x.paper.slice(1)) + " · " + new Date(x.started).toLocaleString("de-DE") +
+      " · Gesamtzeit <b>" + fmt(x.total || 0) + "</b> / " + fmt(examAlloc(x.area)) + (x.total > examAlloc(x.area) ? ' <span class="bad">+' + fmt(x.total - examAlloc(x.area)) + "</span>" : "") + "</p>" +
+      '<table class="sum"><thead><tr><th></th><th>SCORE</th><th>TIME</th></tr></thead><tbody>' + rows + '</tbody><tfoot><tr><td>Gesamt</td><td><b>' + totC + "/" + totN + "</b> " + (totN ? Math.round(100 * totC / totN) : 0) + " %</td><td></td></tr></tfoot></table>" +
+      '<div class="sum-box"><b>Main weakness</b><p>' + esc(weak) + "</p><b>Suggested focus</b><p>" + (worst ? esc(TYPE_LABEL[worst.type]) + " (lowest score relative to time)" : "–") +
+      (skipped.length ? '<br><span class="muted">Not attempted: ' + skipped.map(function (a) { return esc(TYPE_LABEL[a.type]); }).join(", ") + "</span>" : "") + "</p><b>Next attempt goal</b><p>" + esc(goal) + "</p></div>" +
+      '<details class="why sum-why" data-att="' + x.id + '" open><summary>What slowed you down in this exam?</summary><div class="why-list">' +
+      REASONS.map(function (r) { return '<label><input type="checkbox" data-reason="' + r[0] + '"' + (atts[0] && atts.every(function (a) { return a.reasons.indexOf(r[0]) >= 0; }) ? " checked" : "") + "> " + esc(r[1]) + "</label>"; }).join("") + "</div></details>");
+  }
+  function showHistory() {
+    var H = T.history.slice().reverse(), rs = reasonStats(T.history);
+    var byType = {};
+    T.history.filter(function (a) { return a.unanswered < a.total; }).forEach(function (a) { var b = byType[a.type] = byType[a.type] || { n: 0, acc: 0, tn: 0, ratio: 0 }; b.n++; b.acc += a.acc; if (a.time != null) { b.tn++; b.ratio += a.time / a.alloc; } });
+    var types = Object.keys(TYPE_LABEL).filter(function (k) { return byType[k]; });
+    modal('<h2>📊 Verlauf · Your speed</h2>' + (H.length ? "" : '<p class="muted">Noch keine abgegebenen Teile. Start a Teil timer, solve the Teil and click ✓ Submit.</p>') +
+      (rs.n ? '<h3>YOUR MAIN SPEED PROBLEM</h3><table class="sum">' + rs.list.map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td><span class="barw"><span style="width:' + r[2] + '%"></span></span> ' + r[2] + " %</td></tr>"; }).join("") + "</table>" : "") +
+      (types.length ? '<h3>PER TEIL</h3><table class="sum"><thead><tr><th></th><th>Attempts</th><th>Ø accuracy</th><th>Ø time vs. plan</th></tr></thead><tbody>' + types.map(function (k) {
+        var b = byType[k], r = b.tn ? b.ratio / b.tn : null;
+        return "<tr><td>" + esc(TYPE_LABEL[k]) + "</td><td>" + b.n + "</td><td>" + Math.round(b.acc / b.n) + " %</td><td>" + (r == null ? "–" : '<span class="' + (r > 1 ? "bad" : "good") + '">' + Math.round(r * 100) + " %</span>") + "</td></tr>";
+      }).join("") + "</tbody></table>" : "") +
+      (H.length ? '<h3>LAST ATTEMPTS</h3><table class="sum small"><thead><tr><th>Datum</th><th>Teil</th><th>Score</th><th>Zeit</th></tr></thead><tbody>' + H.slice(0, 25).map(function (a) {
+        return "<tr><td>" + new Date(a.date).toLocaleDateString("de-DE") + "</td><td>" + esc(a.ex.replace("-", " · ")) + (a.mode === "exam" ? " <i class=muted>exam</i>" : "") + "</td><td>" + a.correct + "/" + a.total + "</td><td>" +
+          (a.time == null ? "–" : fmt(a.time) + (a.time > a.alloc ? ' <span class="bad">+' + fmt(a.time - a.alloc) + "</span>" : ' <span class="good">−' + fmt(a.alloc - a.time) + "</span>")) + "</td></tr>";
+      }).join("") + "</tbody></table>" : "") +
+      (T.exam && T.exam.submitted ? '<p><button type="button" class="btn sm" id="histLastExam">Letzte Prüfungsauswertung</button></p>' : "") +
+      (H.length ? '<p><button type="button" class="link-btn" id="histClear">Verlauf löschen</button></p>' : ""));
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (t.id === "histClear" && confirm("Gesamten Zeit-Verlauf löschen?")) { T.history = []; saveT(); showHistory(); }
+    if (t.id === "histLastExam" && T.exam) showSummary(T.exam);
+  });
+
+  // ---------- tips & strategy ----------
+  function li(a) { return "<ul>" + (a || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; }
+  function tipsHtml(ex) {
+    var s = (STRAT.teile || {})[ex.type]; if (!s) return "";
+    var g = STRAT.general || {}, tip = (STRAT.exTips || {})[canon(ex)] || [], c = cfgTeil(ex.type), area = (STRAT.timing.areas || {})[areaOf(ex)] || {};
+    var flow = (g.unknown_word || []).map(function (r, i) { return '<div class="fl-step"><b>' + esc(r[0]) + "</b><span>" + esc(r[1]) + "</span></div>" + (i < g.unknown_word.length - 1 ? '<div class="fl-arr">↓</div>' : ""); }).join("");
+    var teach = (STRAT.paraTeach || []).map(function (p) { return '<div class="pp"><div><i>Text:</i> ' + esc(p.text) + "</div><div><i>Aufgabe:</i> " + esc(p.task) + '</div><div class="pp-l">🔄 ' + esc(p.link) + "</div></div>"; }).join("");
+    var src = (STRAT.paraSource || []).map(function (p) { return '<div class="pp"><div class="pp-r">' + esc(p.ref) + "</div><div><i>Text:</i> „" + esc(p.text) + "“</div><div><i>Aufgabe:</i> „" + esc(p.task) + '“</div><div class="pp-l">🔄 ' + esc(p.link) + "</div></div>"; }).join("");
+    var traps = (STRAT.trapsSource || []).map(function (p) { return '<div class="pp"><div class="pp-r">' + esc(p.ref) + "</div><div><i>Text:</i> „" + esc(p.text) + "“</div><div>⚠ " + esc(p.trap) + '</div><div class="pp-l">→ ' + esc(p.lesson) + "</div></div>"; }).join("");
+    var ul = g.underline || {};
+    return '<details class="tips"' + (prefs.tipsOpen ? " open" : "") + '><summary>💡 Tips &amp; Strategy <span class="muted">· ' + esc(s.title) + "</span></summary>" +
+      (tip.length ? '<div class="tip-ex"><b>💡 Tip for this exercise</b>' + li(tip) + "</div>" : "") +
+      '<div class="tip-goal"><b>Goal</b> ' + esc(s.goal) + "</div>" +
+      '<div class="tip-grid">' +
+      '<section><h4>① Read first</h4>' + li(s.first) + "</section>" +
+      '<section><h4>② Look for</h4>' + li(s.look) + "</section>" +
+      '<section><h4>③ Ignore</h4>' + li(s.ignore) + "</section>" +
+      '<section class="warn"><h4>⚠ Common traps (from your papers)</h4>' + li(s.traps) + "</section>" +
+      '<section><h4>🧭 Unknown word?</h4>' + li(s.vocab) + "</section>" +
+      '<section><h4>⏱ Time plan · ' + esc(fmtMin(c.minutes).toLowerCase()) + (c.official ? " (official)" : " (recommendation)") + "</h4>" + li(s.time) + "</section>" +
+      '<section><h4>✓ Final check</h4>' + li(s.check) + "</section>" +
+      '<section><h4>⏱ Stuck rule</h4>' + li(g.stuck_rule) + "</section></div>" +
+      '<details class="tip-sub"><summary>🧭 Unknown word – decision path</summary><div class="flow">' + flow + '</div><p class="small">' + esc(g.translate || "") + "</p>" + li(g.core) + "</details>" +
+      '<details class="tip-sub"><summary>✏️ What to underline</summary><div class="tip-grid two"><section><h4>Underline</h4>' + li(ul.do) + "</section><section><h4>Don’t underline</h4>" + li(ul.dont) + '</section></div><p class="small">' + esc(ul.rule || "") + "</p></details>" +
+      '<details class="tip-sub"><summary>🔄 Paraphrase training</summary><p class="small">TELC rarely repeats the words of the text. Match the MEANING.</p>' +
+      "<h4>Teaching examples <span class=muted>(written for this site, not from your papers)</span></h4>" + teach +
+      '<details class="spoiler"><summary>From your papers – shows the answer of these questions</summary>' + src + "<h4>Traps from your papers</h4>" + traps + "</details>" +
+      '<p class="small">More pairs for this exercise: 📖 Wortschatz → ↔ Wortgruppen.</p></details>' +
+      '<p class="small muted">Times: ' + esc(area.source || "") + " " + (c.official ? esc(c.note || "") : "The time per Teil is a practice recommendation, not an official TELC rule. " + esc(STRAT.timing.reserve_note || "")) + "</p></details>";
+  }
+  document.addEventListener("toggle", function (e) { if (e.target.classList && e.target.classList.contains("tips")) { prefs.tipsOpen = e.target.open; save(PREF_KEY, prefs); } }, true);
+
+  // ---------- bar events ----------
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button"); if (!b || !b.closest("#exercise, #ttModal")) return;
+    var ex = current();
+    if (b.hasAttribute("data-goto")) { gotoId(b.getAttribute("data-goto")); return; }
+    if (b.hasAttribute("data-flag")) {
+      var st = state(ex), n = b.getAttribute("data-flag"); if (lockedOf(st)) return;
+      st.flags = st.flags || {}; st.flags[n] = !st.flags[n]; if (!st.flags[n]) delete st.flags[n]; persist(); b.classList.toggle("on", !!st.flags[n]); refreshCounts(); return;
+    }
+    var act = b.getAttribute("data-t");
+    if (act === "start") { trun(ex.id); render(); }
+    else if (act === "pause") { tpause(ex.id); render(); }
+    else if (act === "reset") { var t = tget(ex.id); if (!t.started || confirm("Teil-Timer zurücksetzen? Die gemessene Zeit (" + fmt(tel(t)) + ") geht verloren.")) { treset(ex.id); render(); } }
+    else if (b.id === "submitTeil") submitTeil();
+    else if (b.id === "examStart") startExam();
+    else if (b.id === "examPause") { if (T.exam.since) { T.exam.elapsed += now() - T.exam.since; T.exam.since = null; tpause(ex.id); } else { T.exam.since = now(); if (inExam(ex) && !T.exam.teilDone[ex.id]) trun(ex.id); } saveT(); render(); }
+    else if (b.id === "examSubmit") submitExam();
+    else if (b.id === "examCancel") cancelExam();
+    else if (b.id === "examLast") showSummary(T.exam);
+    else if (b.id === "histBtn2") showHistory();
+    else if (b.id === "ulBtn") { ulMode = !ulMode; document.body.classList.toggle("ul-on", ulMode); render(); }
+    else if (b.id === "ulClear") { if (confirm("Alle Markierungen in dieser Übung löschen?")) { delete UL[ex.id]; saveUl(); render(); } }
+  });
+
   // ---------- start ----------
   if (!ALL.length) { $("exercise").innerHTML = "<p>Die Übungsdaten (data/exercises.js) konnten nicht geladen werden.</p>"; return; }
   setIndexById(location.hash ? location.hash.slice(1) : prefs.current);
+  applyMode();
   render();
 })();
