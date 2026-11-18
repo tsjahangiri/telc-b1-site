@@ -396,7 +396,7 @@
     idx = Number(b.getAttribute("data-i")); overviewScrolled = true; render(); overviewScrolled = false;
     $("overview").classList.remove("open"); window.scrollTo(0, 0);
   };
-  $("menuBtn").onclick = function () { $("overview").classList.toggle("open"); };
+  $("menuBtn").onclick = function () { if (document.body.classList.contains("view-gr") && window.GrammarApp) { window.GrammarApp.toggleSide(); return; } $("overview").classList.toggle("open"); };
   $("closeOverview").onclick = function () { $("overview").classList.remove("open"); };
   function syncAreaUi() {
     Array.prototype.forEach.call(document.querySelectorAll(".area-tab"), function (b) {
@@ -412,7 +412,11 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll(".area-tab"), function (b) {
     b.onclick = function () {
-      var a = b.getAttribute("data-area"); if (a === prefs.area) return;
+      var a = b.getAttribute("data-area");
+      if (a === "gr") { prefs.view = "gr"; save(PREF_KEY, prefs); if (window.GrammarApp) window.GrammarApp.open(); return; }
+      var wasGr = !!(window.GrammarApp && window.GrammarApp.isOpen());
+      if (wasGr) { prefs.view = "ex"; save(PREF_KEY, prefs); if (window.GrammarApp) window.GrammarApp.close(); syncAreaUi(); if (a === prefs.area) { render(); window.scrollTo(0, 0); return; } }
+      if (a === prefs.area) return;
       var last = prefs["last_" + a];
       prefs["last_" + prefs.area] = current() && current().id;
       prefs.area = a; prefs.type = "all"; save(PREF_KEY, prefs); syncAreaUi(); list = visibleList(); setIndexById(last); render(); window.scrollTo(0, 0);
@@ -427,10 +431,15 @@
   };
   document.addEventListener("keydown", function (e) {
     if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (document.body.classList.contains("view-gr")) return;
     if (e.key === "ArrowRight") go(1);
     if (e.key === "ArrowLeft") go(-1);
   });
-  window.addEventListener("hashchange", function () { setIndexById(location.hash.slice(1)); render(); });
+  window.addEventListener("hashchange", function () {
+    if (location.hash.indexOf("#g/") === 0) return;   // Grammar Academy route (js/grammar.js)
+    if (window.GrammarApp && window.GrammarApp.isOpen()) { prefs.view = "ex"; save(PREF_KEY, prefs); window.GrammarApp.close(); syncAreaUi(); }
+    setIndexById(location.hash.slice(1)); render();
+  });
 
 
   // ---------- Wortschatz (data/vocab.js, built from extraction/vocab) ----------
@@ -1007,7 +1016,9 @@
 
   // ---------- start ----------
   if (!ALL.length) { $("exercise").innerHTML = "<p>Die Übungsdaten (data/exercises.js) konnten nicht geladen werden.</p>"; return; }
-  setIndexById(location.hash ? location.hash.slice(1) : prefs.current);
+  var startHash = location.hash;
+  setIndexById(startHash && startHash.indexOf("#g/") !== 0 ? startHash.slice(1) : prefs.current);
   applyMode();
   render();
+  if (window.GrammarApp && (startHash.indexOf("#g/") === 0 || (prefs.view === "gr" && !startHash))) window.GrammarApp.open(startHash.indexOf("#g/") === 0 ? startHash.slice(3) : undefined);
 })();
