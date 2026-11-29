@@ -2,16 +2,18 @@
 (function () {
   "use strict";
 
-  var ALL = (window.EXAM_DATA && window.EXAM_DATA.exercises) || [];
+  var W = window.WRITING || { letters: [], strategy: {}, general_notes: [], timing: { minutes: 30 } };
+  var ALL = ((window.EXAM_DATA && window.EXAM_DATA.exercises) || []).concat(W.letters || []);
   var STORE_KEY = "telcB1.progress.v1";
   var PREF_KEY = "telcB1.prefs.v1";
   var TYPE_LABEL = {
     lesen1: "Leseverstehen, Teil 1", lesen2: "Leseverstehen, Teil 2", lesen3: "Leseverstehen, Teil 3",
     sprach1: "Sprachbausteine, Teil 1", sprach2: "Sprachbausteine, Teil 2",
-    hoeren1: "Hörverstehen, Teil 1", hoeren2: "Hörverstehen, Teil 2", hoeren3: "Hörverstehen, Teil 3"
+    hoeren1: "Hörverstehen, Teil 1", hoeren2: "Hörverstehen, Teil 2", hoeren3: "Hörverstehen, Teil 3",
+    schreiben: "Schriftlicher Ausdruck"
   };
-  var SHORT = { lesen1: "Lesen 1", lesen2: "Lesen 2", lesen3: "Lesen 3", sprach1: "Sprachb. 1", sprach2: "Sprachb. 2", hoeren1: "Hören 1", hoeren2: "Hören 2", hoeren3: "Hören 3" };
-  function areaOf(ex) { return ex.type.indexOf("hoeren") === 0 ? "hv" : "ls"; }
+  var SHORT = { lesen1: "Lesen 1", lesen2: "Lesen 2", lesen3: "Lesen 3", sprach1: "Sprachb. 1", sprach2: "Sprachb. 2", hoeren1: "Hören 1", hoeren2: "Hören 2", hoeren3: "Hören 3", schreiben: "Schreiben" };
+  function areaOf(ex) { return ex.type === "schreiben" ? "sc" : ex.type.indexOf("hoeren") === 0 ? "hv" : "ls"; }
 
   // ---------- storage (fails gracefully, e.g. private mode) ----------
   function load(key, fallback) {
@@ -21,7 +23,7 @@
 
   var progress = load(STORE_KEY, {});
   var prefs = load(PREF_KEY, { showDupes: false, type: "all", current: null });
-  if (prefs.area !== "hv") prefs.area = "ls";
+  if (prefs.area !== "hv" && prefs.area !== "sc") prefs.area = "ls";
 
   function canon(ex) { return ex.duplicate_of || ex.id; }
   function state(ex) {
@@ -306,11 +308,140 @@
     return h + "</div>";
   }
 
+  // ---------- Schreiben: letter tasks (data/writing.js, built by tools/build_writing.py) ----------
+  var WCHECK = [["date", "Datum oder Betreff"], ["anrede", "Anrede mit Komma (Liebe … / Lieber …,)"], ["intro", "Einleitung (danken, reagieren)"],
+    ["order", "Sinnvolle Reihenfolge, ein Absatz pro Punkt"], ["close", "Schluss (z. B. Ich freue mich auf deine Antwort.)"], ["gruss", "Gruß + Name"]];
+  function wordCount(t) { var m = String(t || "").match(/[A-Za-zÄÖÜäöüß0-9]+(?:[-'’][A-Za-zÄÖÜäöüß0-9]+)*/g); return m ? m.length : 0; }
+  function wList(a) { return "<ul>" + (a || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; }
+  function writingTips() {
+    var g = W.strategy || {};
+    if (!g.goal) return "";
+    return '<details class="tips w-tips"' + (prefs.wTipsOpen ? " open" : "") + '><summary>💡 Tips &amp; Strategy <span class="muted">· Schriftlicher Ausdruck</span></summary>' +
+      '<p class="small muted">Written for this website – not from the PDF.</p>' +
+      '<div class="tip-goal"><b>Goal</b> ' + esc(g.goal) + "</div>" +
+      '<div class="tip-grid">' +
+      "<section><h4>✓ What counts</h4><ul>" + (g.criteria || []).map(function (c) { return "<li><b>" + esc(c[0]) + ":</b> " + esc(c[1]) + "</li>"; }).join("") + "</ul></section>" +
+      "<section><h4>⏱ Time plan · " + esc(String((W.timing || {}).minutes || 30)) + " min</h4><ul>" + (g.time || []).map(function (c) { return "<li><b>" + esc(c[0]) + ":</b> " + esc(c[1]) + "</li>"; }).join("") + "</ul><p class=small>" + esc(g.length || "") + "</p></section>" +
+      "<section><h4>✓ Final check</h4>" + wList(g.check) + "</section></div>" +
+      '<details class="tip-sub"><summary>🧱 Structure of the letter</summary><table class="w-struct"><tbody>' + (g.structure || []).map(function (r) {
+        return "<tr><th>" + esc(r[0]) + '</th><td lang="de">' + esc(r[1]).replace(/\n/g, "<br>") + '</td><td class="small">' + esc(r[2]) + "</td></tr>"; }).join("") + "</tbody></table></details>" +
+      '<details class="tip-sub"><summary>💬 Useful phrases (Redemittel)</summary><div class="w-phr">' + (g.phrases || []).map(function (r) {
+        return "<section><h4>" + esc(r[0]) + '</h4><ul lang="de">' + r[1].map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></section>"; }).join("") + "</div></details>" +
+      '<p class="small muted">Time: ' + esc((W.timing || {}).source || "") + "</p></details>";
+  }
+  function writingBar(ex, st) {
+    var t = tget(ex.id), ctrl;
+    if (t.done) ctrl = '<button type="button" class="btn sm" data-t="reset">↺ Reset</button>';
+    else if (t.since) ctrl = '<button type="button" class="btn sm" data-t="pause">⏸ Pause</button><button type="button" class="btn sm ghost" data-t="reset">↺</button>';
+    else if (t.started) ctrl = '<button type="button" class="btn sm" data-t="start">▶ Resume</button><button type="button" class="btn sm ghost" data-t="reset">↺</button>';
+    else ctrl = '<button type="button" class="btn sm" data-t="start">▶ Start (30 Min.)</button>';
+    var c = cfgTeil("schreiben");
+    return '<div class="trainer"><div class="tt-row"><div class="tt-teil" id="teilBox"><span class="tt-lab">SCHREIBEN (' + fmtMin(c.minutes) + ') <i class="off" title="' + esc(c.note) + '">offiziell</i></span>' +
+      '<span class="tt-time" id="teilTime"></span><span class="tt-sub" id="teilSub"></span>' + ctrl +
+      '<button type="button" class="btn sm ok" id="wDone"' + (st.done ? " disabled" : "") + ">✓ Fertig</button></div>" +
+      '<span class="tt-count" id="wCount"></span>' +
+      '<button type="button" class="btn sm' + (ulMode ? " on" : "") + '" id="ulBtn" aria-pressed="' + ulMode + '" title="Text markieren: Wörter auswählen. Klick auf eine Markierung entfernt sie.">✏️ Underline</button>' +
+      (ulMode ? '<button type="button" class="link-btn sm" id="ulClear">Markierungen löschen</button>' : "") + "</div></div>";
+  }
+  function wCountHtml(st) {
+    var n = wordCount(st.text), pts = Object.keys(st.pts || {}).filter(function (k) { return st.pts[k]; }).length;
+    return "<b>" + n + "</b> Wörter · Punkte " + pts + "/4";
+  }
+  function sampleHtml(ex) {
+    var s = ex.sample; if (!s) return "";
+    var lab = function (k) { return k === "intro" ? "Einleitung" : k === "close" ? "Schluss" : "Punkt " + k.slice(1) + ": " + ex.points[Number(k.slice(1)) - 1]; };
+    return '<details class="card w-sample"><summary>📄 Beispielantwort aus dem PDF (Seite ' + s.page + ') – nicht offiziell, mit Fehlern</summary>' +
+      '<p class="small">' + esc(s.intro) + "</p>" + s.parts.map(function (p) {
+        return '<div class="ws-part"><div class="ws-lab">' + esc(lab(p.key)) + "</div>" + p.lines.map(function (l) {
+          return '<div class="ws-line"><div lang="de" class="ws-de">' + esc(l.de) + "</div>" + (l.fix ? '<div lang="de" class="ws-fix">✎ ' + esc(l.fix) + "</div>" : "") + "</div>";
+        }).join("") + "</div>";
+      }).join("") + '<p class="small"><b>Was fehlt?</b> ' + esc(s.missing) + '</p><p class="small muted">Abschnitts-Zuordnung nach den arabischen Erklärungen im PDF; Korrekturen (✎) für diese Website erstellt.</p></details>';
+  }
+  function renderWriting(ex, st) {
+    st.pts = st.pts || {}; st.chk = st.chk || {};
+    var meta = ['<span>Modelltest ' + esc(ex.paper.slice(1)) + "</span>", "<span>PDF-Seite " + ex.pages.join(", ") + "</span>"];
+    var h = writingBar(ex, st) + '<div class="ex-body w-body"><div class="ex-head"><h1>Schriftlicher Ausdruck</h1><div class="ex-meta">' + meta.join("") + "</div></div>";
+    if (ex.duplicate_of) h += '<div class="dup-notice">Dieser Brief ist im PDF identisch mit ' + "Modelltest " + esc(ex.duplicate_of.slice(1, 3)) + " — Ihr Text wird gemeinsam gespeichert.</div>";
+    h += '<div class="instructions">' + esc(ex.situation) + "</div>";
+    h += '<article class="card letter reading" lang="de">' + (ex.image ? '<img class="w-img" src="' + esc(ex.image) + '" alt="Foto aus dem PDF: Ferienhaus" loading="lazy">' : "") +
+      '<p class="l-anrede">' + esc(ex.anrede) + "</p>" + ex.body.map(function (p) { return "<p>" + p.map(esc).join("<br>") + "</p>"; }).join("") +
+      '<p class="l-gruss">' + esc(ex.gruss) + "<br><b>" + esc(ex.name) + "</b></p></article>";
+    h += '<div class="card w-task"><p class="w-q">' + esc(ex.task) + '</p><ol class="w-points">' + ex.points.map(function (p, i) {
+      return '<li><label><input type="checkbox" data-wpt="' + i + '"' + (st.pts[i] ? " checked" : "") + "> <b>" + esc(p) + "</b></label></li>"; }).join("") + "</ol>" +
+      '<p class="w-hint">' + esc(ex.hint) + (ex.extra.length ? " <b>" + ex.extra.map(esc).join(" ") + "</b>" : "") + "</p>" +
+      '<p class="small muted">Häkchen setzen, sobald ein Punkt in Ihrem Text beantwortet ist.</p></div>';
+    h += writingTips();
+    h += '<div class="card w-pad"><h2>Ihr Brief</h2><textarea id="wText" lang="de" spellcheck="false" rows="16" placeholder="Ort, Datum / Betreff …&#10;&#10;Liebe … / Lieber …,&#10;&#10;…" aria-label="Ihr Antwortbrief">' + esc(st.text || "") + "</textarea>" +
+      '<div class="w-padbar"><span id="wCount2"></span><span class="muted small" id="wSaved">' + (st.text ? "Gespeichert in diesem Browser" : "Wird automatisch in diesem Browser gespeichert") + "</span>" +
+      '<button type="button" class="link-btn sm" id="wCopy">Text kopieren</button></div>' +
+      '<details class="w-check"' + (st.done ? " open" : "") + "><summary>✓ Checkliste Form</summary>" + WCHECK.map(function (c) {
+        return '<label><input type="checkbox" data-wck="' + c[0] + '"' + (st.chk[c[0]] ? " checked" : "") + "> " + esc(c[1]) + "</label>"; }).join("") + "</details></div>";
+    if (st.done) h += '<div class="result card w-result"><div class="r-head">SCHREIBEN · FERTIG</div><div class="r-grid">' +
+      '<div class="r-k">WÖRTER</div><div class="r-v"><b>' + (st.words || 0) + "</b>" + ((st.words || 0) < 100 ? ' <span class="bad">unter 100 Wörtern</span>' : "") + "</div>" +
+      '<div class="r-k">ZEIT</div><div class="r-v">' + (st.time == null ? '– <span class="muted">(Timer nicht benutzt)</span>' : "<b>" + fmt(st.time) + "</b> / 30:00" + (st.time > 1800000 ? ' <span class="bad">+' + fmt(st.time - 1800000) + "</span>" : "")) + "</div>" +
+      '<div class="r-k">PUNKTE</div><div class="r-v">' + Object.keys(st.pts).filter(function (k) { return st.pts[k]; }).length + " / 4 abgehakt</div>" +
+      '<div class="r-k">FORM</div><div class="r-v">' + Object.keys(st.chk).filter(function (k) { return st.chk[k]; }).length + " / " + WCHECK.length + " abgehakt</div></div>" +
+      '<p class="small">Es gibt keine automatische Bewertung. Prüfen Sie Ihren Text mit der Checkliste und den Tipps – oder lassen Sie ihn von einer Lehrkraft korrigieren.</p>' +
+      '<button type="button" class="btn sm" id="wEdit">✎ Weiter bearbeiten</button></div>';
+    h += sampleHtml(ex);
+    var ty = (ex.typos || []), gen = W.general_notes || [];
+    if (ty.length || gen.length) h += '<div class="card notes"><details><summary>Anmerkungen: Schreibfehler im PDF</summary><p class="small">Der Text oben ist unverändert aus dem PDF übernommen. Diese Hinweise wurden für diese Website ergänzt.</p><ul>' +
+      ty.map(function (t) { return '<li><span lang="de">„' + esc(t.pdf) + "“</span> → " + esc(t.fix) + "</li>"; }).join("") + gen.map(function (g) { return "<li>" + esc(g) + "</li>"; }).join("") + "</ul></details></div>";
+    h += "</div>";
+    $("exercise").innerHTML = h;
+    applyUnderlines(ex); syncTimers(ex); tickBar(); wRefresh(st);
+    $("position").innerHTML = '<span class="pl">Brief </span>' + (idx + 1) + '<span class="pl"> von </span><span class="ps">/</span>' + list.length;
+    $("position").setAttribute("aria-label", "Brief " + (idx + 1) + " von " + list.length);
+    $("prevBtn").disabled = idx === 0; $("nextBtn").disabled = idx === list.length - 1;
+    $("resetBtn").disabled = false;
+    prefs.current = ex.id; save(PREF_KEY, prefs);
+    if (location.hash !== "#" + ex.id) history.replaceState(null, "", "#" + ex.id);
+    document.title = "Schriftlicher Ausdruck · Modelltest " + ex.paper.slice(1) + " – TELC B1";
+    renderVocab(ex); renderOverview();
+  }
+  function wRefresh(st) {
+    var a = $("wCount"), b = $("wCount2"); if (a) a.innerHTML = wCountHtml(st); if (b) b.innerHTML = wCountHtml(st);
+  }
+  var wSaveT = null;
+  document.addEventListener("input", function (e) {
+    if (e.target.id !== "wText") return;
+    var ex = current(), st = state(ex); st.text = e.target.value; st.words = wordCount(st.text); wRefresh(st);
+    if (st.text && !tget(ex.id).started && !tget(ex.id).done) { /* timer is started by the user, not by typing */ }
+    clearTimeout(wSaveT); wSaveT = setTimeout(function () { persist(); var s_ = $("wSaved"); if (s_) s_.textContent = "Gespeichert in diesem Browser"; }, 400);
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target, ex = current(); if (!ex || ex.type !== "schreiben" || !t.getAttribute) return;
+    var st = state(ex);
+    if (t.hasAttribute("data-wpt")) { st.pts = st.pts || {}; st.pts[t.getAttribute("data-wpt")] = t.checked; persist(); wRefresh(st); }
+    if (t.hasAttribute("data-wck")) { st.chk = st.chk || {}; st.chk[t.getAttribute("data-wck")] = t.checked; persist(); }
+  });
+  document.addEventListener("toggle", function (e) { if (e.target.classList && e.target.classList.contains("w-tips")) { prefs.wTipsOpen = e.target.open; save(PREF_KEY, prefs); } }, true);
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button"); if (!b || !b.closest("#exercise")) return;
+    var ex = current(); if (!ex || ex.type !== "schreiben") return;
+    var st = state(ex);
+    if (b.id === "wDone") {
+      var pts = Object.keys(st.pts || {}).filter(function (k) { return st.pts[k]; }).length;
+      if (!wordCount(st.text) && !confirm("Sie haben noch nichts geschrieben. Trotzdem als fertig markieren?")) return;
+      if (pts < 4 && !confirm("Erst " + pts + " von 4 Punkten abgehakt. Trotzdem fertig?")) return;
+      var t = tget(ex.id); tpause(ex.id); if (t.started) t.done = true;
+      st.done = true; st.words = wordCount(st.text); st.time = t.started ? tel(t) : null; st.doneAt = new Date().toISOString(); persist(); saveT(); render();
+      var r = document.querySelector(".w-result"); if (r && r.scrollIntoView) r.scrollIntoView({ block: "center", behavior: "smooth" });
+    } else if (b.id === "wEdit") { st.done = false; persist(); render(); var ta = $("wText"); if (ta) ta.focus(); }
+    else if (b.id === "wCopy") {
+      var ta2 = $("wText"); if (!ta2) return;
+      var ok = function () { b.textContent = "Kopiert ✓"; setTimeout(function () { b.textContent = "Text kopieren"; }, 1500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta2.value).then(ok, function () { ta2.select(); });
+      else { ta2.select(); try { document.execCommand("copy"); ok(); } catch (err) { /* ignore */ } }
+    }
+  });
+
   function render() {
     list = visibleList();
     if (!list.length) { $("exercise").innerHTML = "<p>Keine Übungen für diesen Filter.</p>"; renderOverview(); return; }
     if (idx >= list.length) idx = list.length - 1;
     var ex = list[idx], st = state(ex);
+    if (ex.type === "schreiben") { renderWriting(ex, st); return; }
     var body = { lesen1: renderLesen1, lesen2: renderLesen2, lesen3: renderLesen3, sprach1: renderSprach1, sprach2: renderSprach2,
       hoeren1: renderHoeren, hoeren2: renderHoeren, hoeren3: renderHoeren }[ex.type](ex, st);
     $("exercise").innerHTML = trainerHtml(ex, st) + '<div class="ex-body">' + headerHtml(ex) + (areaOf(ex) === "hv" ? AUDIO_NOTICE : "") +
@@ -334,6 +465,7 @@
 
   function badge(ex) {
     var st = progress[canon(ex)];
+    if (ex.type === "schreiben") return !st ? "" : st.done ? '<span class="badge done-full">✓ ' + (st.words || 0) + " W.</span>" : st.text ? '<span class="badge">Entwurf</span>' : "";
     if (!st || !st.checked || st.total == null) return st && st.revealed ? '<span class="badge">Lösung</span>' : "";
     return '<span class="badge ' + (st.score === st.total ? "done-full" : "done-part") + '">' + st.score + "/" + st.total + "</span>";
   }
@@ -342,13 +474,14 @@
     var html = "", lastPaper = null, done = 0;
     list.forEach(function (ex, i) {
       if (ex.paper !== lastPaper) { html += '<div class="ov-paper">Modelltest ' + ex.paper.slice(1) + "</div>"; lastPaper = ex.paper; }
-      var st = progress[canon(ex)]; if (st && st.checked) done++;
-      var label = SHORT[ex.type] + (ex.id.slice(-1) === "b" ? " (Variante)" : "") + (ex.topic ? " · " + ex.topic : "");
+      var st = progress[canon(ex)]; if (st && (st.checked || st.done)) done++;
+      var label = ex.type === "schreiben" ? "Brief an " + ex.name.replace(/^(Dein|Deine)\s+/, "") + (ex.duplicate_of ? " (Wdh.)" : "") :
+        SHORT[ex.type] + (ex.id.slice(-1) === "b" ? " (Variante)" : "") + (ex.topic ? " · " + ex.topic : "");
       html += '<button class="ov-item' + (i === idx ? " active" : "") + '" data-i="' + i + '"' + (i === idx ? ' aria-current="true"' : "") + '>' +
         '<span class="num">' + (i + 1) + '</span><span class="lbl">' + esc(label) + "</span>" + badge(ex) + "</button>";
     });
     $("ovList").innerHTML = html;
-    $("ovStats").textContent = done + " von " + list.length + " Übungen bearbeitet";
+    $("ovStats").textContent = done + " von " + list.length + (prefs.area === "sc" ? " Briefen geschrieben" : " Übungen bearbeitet");
     var act = $("ovList").querySelector(".active");
     if (act && act.scrollIntoView && !overviewScrolled) { act.scrollIntoView({ block: "nearest" }); }
   }
@@ -365,6 +498,11 @@
   function reveal() { if (examOn()) return; var st = state(current()); tpause(current().id); st.revealed = true; persist(); render(); }
   function resetEx() {
     var ex = current(), t = tget(ex.id); if (examOn() && inExam(ex)) return;
+    if (ex.type === "schreiben") {
+      var ws_ = progress[canon(ex)] || {};
+      if ((ws_.text || t.started) && !confirm("Brief zurücksetzen? Ihr Text (" + (ws_.words || 0) + " Wörter), die Checklisten und der Timer werden gelöscht.")) return;
+      progress[canon(ex)] = { answers: {}, checked: false, revealed: false, score: null, total: null }; treset(ex.id); persist(); render(); return;
+    }
     if (t.started && !confirm("Übung zurücksetzen? Antworten und Teil-Timer (" + fmt(tel(t)) + ") werden zurückgesetzt.")) return;
     progress[canon(ex)] = { answers: {}, checked: false, revealed: false, score: null, total: null }; treset(ex.id); persist(); render();
   }
@@ -593,7 +731,7 @@
   })();
   window.addEventListener("pagehide", saveT);
 
-  function cfgTeil(type) { return (STRAT.timing.teile || {})[type] || { minutes: 15, official: false, items: 0 }; }
+  function cfgTeil(type) { if (type === "schreiben") return { minutes: (W.timing || {}).minutes || 30, official: true, note: (W.timing || {}).source || "", items: 0 }; return (STRAT.timing.teile || {})[type] || { minutes: 15, official: false, items: 0 }; }
   function allocMs(type) { return Math.round(cfgTeil(type).minutes * 60000); }
   function tget(id) { return T.teil[id] || (T.teil[id] = { elapsed: 0, since: null, started: false, done: false }); }
   function tel(t) { return Math.max(0, t.elapsed + (t.since ? Math.max(0, now() - t.since) : 0)); }

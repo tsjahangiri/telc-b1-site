@@ -616,3 +616,48 @@ a.btn.primary { color: var(--accent-ink); }
   .area-tab .t-short { display: inline; }
 }
 .gr-main { overflow-wrap: break-word; }
+
+/* ---------- Schreiben (letter tasks) ---------- */
+body[data-area="sc"] #checkBtn, body[data-area="sc"] #solutionBtn { display: none; }
+.letter { font-family: var(--reading); font-size: 17px; line-height: 1.65; position: relative; background: #fffdf6; border-left: 4px solid #e0b84a; }
+@media (prefers-color-scheme: dark) { .letter { background: #24221c; } }
+.letter p { margin: 0 0 .8em; }
+.letter .l-anrede { font-weight: 700; }
+.letter .l-gruss { margin: 1.2em 0 0; }
+.w-img { float: right; width: 190px; max-width: 40%; margin: 0 0 10px 14px; border-radius: 6px; }
+.w-task .w-q { margin: 0 0 6px; }
+.w-points { margin: 0 0 8px; padding-left: 1.4em; }
+.w-points li { margin: 4px 0; }
+.w-points label { cursor: pointer; }
+.w-hint { font-size: 15px; color: var(--muted); margin: 6px 0; }
+.w-pad textarea { width: 100%; min-height: 340px; resize: vertical; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font-family: var(--reading); font-size: 17px; line-height: 1.6; }
+.w-pad textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.w-padbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0 4px; font-size: 15px; }
+.w-padbar .link-btn { margin-left: auto; }
+.w-check { margin-top: 8px; font-size: 15px; }
+.w-check label { display: block; margin: 3px 0; cursor: pointer; }
+.w-struct { width: 100%; border-collapse: collapse; font-size: 14px; }
+.w-struct th, .w-struct td { text-align: left; vertical-align: top; padding: 5px 6px; border-top: 1px solid var(--border); }
+.w-struct th { white-space: nowrap; }
+.w-phr { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 14px; font-size: 14px; }
+.w-phr h4 { margin: 8px 0 2px; }
+.w-phr ul { margin: 0; padding-left: 1.1em; }
+.w-sample summary { cursor: pointer; font-weight: 600; }
+.ws-part { margin: 10px 0; }
+.ws-lab { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.ws-line { margin: 4px 0 6px; }
+.ws-de { font-family: var(--reading); }
+.ws-fix { font-family: var(--reading); color: var(--ok); font-size: 15px; padding-left: 10px; }
+.w-result .btn { margin-top: 4px; }
+@media (max-width: 600px) {
+  .w-img { float: none; display: block; width: 100%; max-width: 260px; margin: 0 0 10px; }
+  .w-pad textarea { min-height: 260px; font-size: 16px; }
+  .w-struct td.small { display: none; }
+}
+
+@media (max-width: 420px) {
+  .area-tabs { gap: 2px; padding: 2px; }
+  .area-tab { flex: 1 1 auto; font-size: 13px; padding: 6px 4px; text-overflow: clip; }
+  .topbar { gap: 6px; padding: 10px 8px; }
+}
