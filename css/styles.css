@@ -103,6 +103,12 @@ button, select, input { font: inherit; color: inherit; }
 .feedback { font-size: 14px; margin-top: 4px; font-weight: 600; }
 .feedback.ok { color: var(--ok); }
 .feedback.bad { color: var(--bad); }
+.feedback.kr { color: var(--muted); font-weight: 400; font-size: 13px; }
+.card.key-review { border-left: 4px solid var(--warn); }
+.card.key-review ul { margin: 6px 0 0; padding-left: 20px; }
+.card.key-review li { margin-bottom: 8px; }
+.kr-why { color: var(--muted); font-size: 14px; margin-top: 2px; }
+.kr-src { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
 
 /* Matching rows (Lesen 1 & 3) */
 .match-table { display: grid; gap: 8px; }
@@ -119,6 +125,7 @@ button, select, input { font: inherit; color: inherit; }
 
 /* Ads — newspaper page look, text is real HTML from the verified transcription */
 .ad-legend { font-size: 13px; color: var(--muted); margin: -4px 0 12px; }
+.ad-legend.il-hint { color: var(--ink); background: var(--warn-bg); border-radius: 6px; padding: 6px 10px; margin: 0 0 10px; }
 .recon { border-bottom: 2px dotted var(--warn); background: var(--warn-bg); cursor: help; }
 .illegible { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 0 3px; font-style: italic; }
 .newspaper { --ink: #1b1b1b; --paper: #fbfaf6; --rule: #2b2b2b; --tint: #ecebe6;
