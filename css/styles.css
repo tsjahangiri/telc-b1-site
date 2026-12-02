@@ -56,8 +56,6 @@ button, select, input { font: inherit; color: inherit; }
 .ov-item.active { background: var(--accent); color: var(--accent-ink); }
 .ov-item .num { min-width: 28px; color: inherit; opacity: .7; font-variant-numeric: tabular-nums; }
 .ov-item .lbl { flex: 1; }
-.ov-item.rep { opacity: .8; }
-.ov-item.rep small { color: var(--muted); }
 .ov-item .badge { font-size: 12px; border-radius: 999px; padding: 1px 7px; background: var(--surface-2); color: var(--muted); }
 .ov-item.active .badge { background: rgba(255,255,255,.25); color: inherit; }
 .badge.done-full { background: var(--ok-bg); color: var(--ok); }

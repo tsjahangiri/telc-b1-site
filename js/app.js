@@ -54,11 +54,10 @@
   function nums(ex) { return Object.keys(ex.solution).map(Number).sort(function (a, b) { return a - b; }); }
 
   // ---------- list / navigation ----------
-  var pinnedId = null;
   function visibleList() {
     return ALL.filter(function (ex) {
       if (areaOf(ex) !== prefs.area) return false;
-      if (!prefs.showDupes && ex.duplicate_of && ex.id !== pinnedId) return false;
+      if (!prefs.showDupes && ex.duplicate_of) return false;
       if (prefs.type !== "all" && ex.type !== prefs.type) return false;
       return true;
     });
@@ -71,9 +70,9 @@
     if (target && areaOf(target) !== prefs.area) { prefs.area = areaOf(target); prefs.type = "all"; syncAreaUi(); list = visibleList(); }
     var i = list.findIndex(function (e) { return e.id === id; });
     if (i < 0 && id) {
-      // a reprint while duplicates are hidden → show that reprint itself (pinned), not its original
+      // a duplicate id while duplicates are hidden → go to its original
       var ex = ALL.find(function (e) { return e.id === id; });
-      if (ex && ex.duplicate_of && areaOf(ex) === prefs.area) { pinnedId = id; list = visibleList(); i = list.findIndex(function (e) { return e.id === id; }); }
+      if (ex && ex.duplicate_of) i = list.findIndex(function (e) { return e.id === ex.duplicate_of; });
     }
     idx = i < 0 ? 0 : i;
   }
@@ -501,17 +500,8 @@
 
   function renderOverview() {
     var html = "", lastPaper = null, done = 0;
-    // every Modelltest lists all its Teile: reprints hidden by the "Doppelte Übungen" filter still appear, as a link
-    ALL.forEach(function (ex) {
-      if (areaOf(ex) !== prefs.area || (prefs.type !== "all" && ex.type !== prefs.type)) return;
-      var i = list.indexOf(ex);
+    list.forEach(function (ex, i) {
       if (ex.paper !== lastPaper) { html += '<div class="ov-paper">Modelltest ' + ex.paper.slice(1) + "</div>"; lastPaper = ex.paper; }
-      if (i < 0) {
-        var lb = ex.type === "schreiben" ? "Brief an " + ex.name.replace(/^(Dein|Deine)\s+/, "") : SHORT[ex.type] + (ex.id.slice(-1) === "b" ? " (Variante)" : "") + (ex.topic ? " · " + ex.topic : "");
-        html += '<button class="ov-item rep" data-goto="' + ex.id + '" title="Im PDF identisch mit Modelltest ' + esc(ex.duplicate_of.slice(1, 3)) + ' – gemeinsamer Fortschritt">' +
-          '<span class="num">↺</span><span class="lbl">' + esc(lb) + ' <small>= MT ' + esc(ex.duplicate_of.slice(1, 3)) + "</small></span>" + badge(ex) + "</button>";
-        return;
-      }
       var st = progress[canon(ex)]; if (st && (st.checked || st.done)) done++;
       var label = ex.type === "schreiben" ? "Brief an " + ex.name.replace(/^(Dein|Deine)\s+/, "") + (ex.duplicate_of ? " (Wdh.)" : "") :
         SHORT[ex.type] + (ex.id.slice(-1) === "b" ? " (Variante)" : "") + (ex.topic ? " · " + ex.topic : "");
@@ -569,7 +559,6 @@
   $("resetBtn").onclick = resetEx;
   $("ovList").onclick = function (e) {
     var b = e.target.closest(".ov-item"); if (!b) return;
-    if (b.hasAttribute("data-goto")) { gotoId(b.getAttribute("data-goto")); $("overview").classList.remove("open"); return; }
     idx = Number(b.getAttribute("data-i")); overviewScrolled = true; render(); overviewScrolled = false;
     $("overview").classList.remove("open"); window.scrollTo(0, 0);
   };
@@ -797,7 +786,7 @@
   // navigate to an exact exercise id, even if duplicates are hidden or a filter is active
   function gotoId(id) {
     var target = ALL.find(function (e) { return e.id === id; }); if (!target) return;
-    pinnedId = target.duplicate_of && !prefs.showDupes ? id : null; // a reprint opened directly stays in the list without switching on all duplicates
+    if (target.duplicate_of && !prefs.showDupes) { prefs.showDupes = true; $("showDupes").checked = true; }
     if (prefs.type !== "all" && prefs.type !== target.type) prefs.type = "all";
     if (areaOf(target) !== prefs.area) prefs.area = areaOf(target);
     save(PREF_KEY, prefs); syncAreaUi(); list = visibleList();
