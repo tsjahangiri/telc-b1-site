@@ -147,7 +147,7 @@
     var c = ex.solution[n], a = st.answers[n], r = ex.key_review && ex.key_review[n];
     var kr = r && (st.checked || st.revealed) ? '<div class="feedback kr">✎ Korrigiert – der PDF-Schlüssel sagt ' + labelFn(r.pdf) + " (siehe Hinweise oben)</div>" : "";
     if (st.checked && a) {
-      if (a === c) return '<div class="feedback ok">✓ Richtig</div>' + kr;
+      if (a === c) return '<div class="feedback ok">✓ Richtig: ' + labelFn(c) + "</div>" + kr;
       return '<div class="feedback bad">✗ Falsch — richtig ist: ' + labelFn(c) + "</div>" + kr;
     }
     if (st.checked && !a) return '<div class="feedback bad">Keine Antwort — richtig ist: ' + labelFn(c) + "</div>" + kr;
