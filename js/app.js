@@ -89,7 +89,7 @@
       '<div class="ex-meta">' + meta.join("") + "</div></div>";
     if (ex.duplicate_of) h += '<div class="dup-notice">Diese Übung ist im PDF identisch mit ' + esc(ex.duplicate_of.replace("-", " · ")) + " — Ihr Fortschritt wird gemeinsam gespeichert.</div>";
     if (ex.uncertain && ex.uncertain.length) {
-      h += '<div class="notice"><b>Hinweis:</b> ' + (areaOf(ex) === "hv" ? "Zu dieser Übung gibt es eine Anmerkung zur Lösung. " :
+      h += '<div class="notice"><b>Hinweis:</b> ' + (areaOf(ex) === "hv" ? "Zu dieser Übung gibt es eine Anmerkung (zur Lösung oder zum Text). " :
         "Teile des Originals sind schwer lesbar oder abgeschnitten; sie sind markiert bzw. als Rekonstruktion gekennzeichnet. ") +
         "<details><summary>Details anzeigen</summary><ul>" + ex.uncertain.map(function (u) {
           return "<li><i>" + esc(u.location) + ":</i> " + esc(u.note) + "</li>"; }).join("") + "</ul></details></div>";
@@ -413,7 +413,7 @@
       '<button type="button" class="btn sm" id="wEdit">✎ Weiter bearbeiten</button></div>';
     h += sampleHtml(ex);
     var ty = (ex.typos || []), gen = W.general_notes || [];
-    if (ty.length || gen.length) h += '<div class="card notes"><details><summary>Anmerkungen: Schreibfehler im PDF</summary><p class="small">Der Text oben ist unverändert aus dem PDF übernommen. Diese Hinweise wurden für diese Website ergänzt.</p><ul>' +
+    if (ty.length || gen.length) h += '<div class="card notes"><details><summary>Anmerkungen: Schreibfehler im PDF</summary><p class="small">Der Text oben wurde für diese Website korrigiert. Hier sehen Sie, was im PDF stand („…“) und die Korrektur (→).</p><ul>' +
       ty.map(function (t) { return '<li><span lang="de">„' + esc(t.pdf) + "“</span> → " + esc(t.fix) + "</li>"; }).join("") + gen.map(function (g) { return "<li>" + esc(g) + "</li>"; }).join("") + "</ul></details></div>";
     h += "</div>";
     $("exercise").innerHTML = h;
