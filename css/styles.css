@@ -199,6 +199,17 @@ button, select, input { font: inherit; color: inherit; }
 .ad.chosen::after { content: attr(data-chosen); white-space: pre; position: absolute; left: -24px; top: 20px; width: 19px; text-align: center;
   font: 700 11px/16px Arial, sans-serif; color: #fff; background: #0f7bb0; border-radius: 4px; }
 .ad.chosen.twice::after { background: #b45309; }
+/* after checking: the right ads are green, numbers in the margin (green = right for that situation, red = picked there wrongly) */
+.ad.sol { background: #d9f4e2; border-color: #1d7a3e; box-shadow: 0 0 0 2px #1d7a3e; }
+.ad.sol .ad-key { color: #1d7a3e; }
+.ad.badpick { box-shadow: 0 0 0 2px #b3261e; }
+.ad.badpick .ad-key { color: #b3261e; }
+.ad-tags { position: absolute; left: -24px; top: 20px; width: 19px; display: flex; flex-direction: column; gap: 2px; }
+.ad-tags span { display: block; text-align: center; font: 700 11px/16px Arial, sans-serif; color: #fff; border-radius: 4px; }
+.ad-tags .ok { background: #1d7a3e; }
+.ad-tags .bad { background: #b3261e; }
+.chosen-key.ok { background: #1d7a3e; }
+.chosen-key.bad { background: #b3261e; margin-left: 4px; }
 .orig-img { margin-top: 12px; }
 .orig-img img { max-width: 100%; border: 1px solid var(--border); border-radius: 6px; }
 @media (prefers-color-scheme: dark) { .newspaper { filter: brightness(.92); } }

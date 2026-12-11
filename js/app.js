@@ -187,6 +187,7 @@
 
   // Lesen 3: chosen ads turn sky blue and carry the number of the situation; the other dropdowns say where a letter is already used
   function markChosenAds(ex, st) {
+    if (st.checked || st.revealed) { markSolutionAds(ex, st); return; }
     var by = {};
     ex.situations.forEach(function (s) { var a = st.answers[String(s.num)]; if (a && a !== "x") (by[a] = by[a] || []).push(String(s.num)); });
     Array.prototype.forEach.call(document.querySelectorAll("#exercise .ad[data-ad]"), function (el) {
@@ -205,6 +206,32 @@
     });
   }
 
+  // after „Antworten prüfen“ (or „Lösung“): the right ads turn green with the number of their situation; ads picked wrongly get a red number
+  var LEG_CHOSEN = '<span class="chosen-key">11</span> Hellblau = schon gewählt. Die Zahl neben der Anzeige zeigt, bei welcher Aufgabe. <span class="chosen-key twice">11</span> Orange = zweimal gewählt.';
+  var LEG_SOL = '<span class="chosen-key ok">11</span> Grün = richtige Anzeige (die Zahl zeigt, für welche Aufgabe). <span class="chosen-key bad">11</span> Rot = dort falsch gewählt. Ohne Anzeige: Lösung X.';
+  function markSolutionAds(ex, st) {
+    var sol = {}, bad = {};
+    ex.situations.forEach(function (s) {
+      var n = String(s.num), c = ex.solution[n], a = st.answers[n];
+      if (c && c !== "x") (sol[c] = sol[c] || []).push(n);
+      if (st.checked && a && a !== "x" && a !== c) (bad[a] = bad[a] || []).push(n);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#exercise .ad[data-ad]"), function (el) {
+      var k = el.getAttribute("data-ad"), g = sol[k] || [], r = bad[k] || [];
+      el.classList.remove("chosen", "twice"); el.removeAttribute("data-chosen");
+      el.classList.toggle("sol", g.length > 0); el.classList.toggle("badpick", !g.length && r.length > 0);
+      var old = el.querySelector(".ad-tags"); if (old) old.remove();
+      if (g.length || r.length) {
+        var t = document.createElement("span"); t.className = "ad-tags"; t.setAttribute("aria-hidden", "true");
+        t.innerHTML = g.map(function (n) { return '<span class="ok" title="richtig für Aufgabe ' + n + '">' + n + "</span>"; }).join("") +
+          r.map(function (n) { return '<span class="bad" title="bei Aufgabe ' + n + ' falsch gewählt">' + n + "</span>"; }).join("");
+        el.appendChild(t);
+      }
+      el.setAttribute("aria-label", "Anzeige " + U(k) + (g.length ? ", richtig für Aufgabe " + g.join(" und ") : "") + (r.length ? ", falsch gewählt bei Aufgabe " + r.join(" und ") : ""));
+    });
+    var leg = document.querySelector("#exercise .chosen-legend"); if (leg) leg.innerHTML = LEG_SOL;
+  }
+
   function renderLesen3(ex, st) {
     var locked = lockedOf(st);
     var adLabel = function (k) { return k === "x" ? "<b>X</b> (keine passende Anzeige)" : "Anzeige <b>" + U(k) + "</b>"; };
@@ -221,7 +248,7 @@
       "Hier und in der Auswahlliste stehen große Buchstaben: <b>I</b> = neunte Anzeige, <b>L</b> = zwölfte (letzte) Anzeige.</p>" +
       '<p class="ad-legend">Die Anzeigen sind aus dem Originalfoto übertragen und neu gesetzt. ' +
       '<span class="illegible">[unleserlich]</span> = im Original nicht lesbar · <span class="illegible">[…]</span> = im Foto abgeschnitten, nicht rekonstruierbar · <span class="recon">gepunktet</span> = aus unscharfem oder abgeschnittenem Original rekonstruiert.</p>' +
-      '<p class="ad-legend"><span class="chosen-key">11</span> Hellblau = schon gewählt. Die Zahl neben der Anzeige zeigt, bei welcher Aufgabe. <span class="chosen-key twice">11</span> Orange = zweimal gewählt.</p>' +
+      '<p class="ad-legend chosen-legend">' + LEG_CHOSEN + "</p>" +
       '<div class="newspaper"><div class="np-head">90 Minuten Leseverstehen und Sprachbausteine</div><div class="ads-grid">' +
       ex.ads.map(renderAd).join("") + "</div></div>";
     if (ex.ads_image) {
