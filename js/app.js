@@ -136,6 +136,20 @@
       }).join("") + "</select>";
   }
 
+  // dropdown with long options: the chosen text is shown in full (wrapped) under an invisible native select, so nothing is cut off on phones
+  var PICK_EMPTY = "Überschrift wählen …";
+  function pickText(k, text) { return k ? "<b>" + U(k) + ")</b> <span>" + esc(text) + "</span>" : "<span>" + PICK_EMPTY + "</span>"; }
+  function pickHtml(n, items, value, disabled) {
+    var cur = items.find(function (x) { return x.key === value; });
+    return '<div class="pick' + (cur ? " chosen" : "") + (disabled ? " locked" : "") + '"><div class="pick-txt" aria-hidden="true">' + pickText(cur && cur.key, cur && cur.text) + "</div>" +
+      selectHtml(n, items.map(function (x) { return [x.key, U(x.key) + ") " + x.text]; }), value, disabled).replace(">–</option>", ">" + PICK_EMPTY + "</option>") + "</div>";
+  }
+  function syncPick(sel, ex) {
+    var box = sel.closest(".pick"); if (!box) return;
+    var h = ex.headings.find(function (x) { return x.key === sel.value; });
+    box.classList.toggle("chosen", !!h); box.querySelector(".pick-txt").innerHTML = pickText(h && h.key, h && h.text);
+  }
+
   function renderLesen1(ex, st) {
     var locked = lockedOf(st);
     var headLabel = function (k) { var h = ex.headings.find(function (x) { return x.key === k; }); return "<b>" + U(k) + "</b>) " + esc(h ? h.text : ""); };
@@ -145,7 +159,7 @@
     ex.texts.forEach(function (t) {
       var n = String(t.num), s = itemStatus(ex, st, n);
       h += '<div class="t row ' + (s === "missed" ? "" : s) + '"><div class="q-num">' + t.num + '.</div><div class="reading">' + paragraphs(t.text) + "</div>" +
-        "<div>" + selectHtml(n, ex.headings.map(function (x) { return [x.key, U(x.key)]; }), st.answers[n], locked) + "</div>" +
+        pickHtml(n, ex.headings, st.answers[n], locked) +
         '<div class="sol">' + fb(ex, st, n, headLabel) + "</div></div>";
     });
     return h + "</div></div>";
@@ -171,6 +185,26 @@
     return h + "</div>";
   }
 
+  // Lesen 3: chosen ads turn sky blue and carry the number of the situation; the other dropdowns say where a letter is already used
+  function markChosenAds(ex, st) {
+    var by = {};
+    ex.situations.forEach(function (s) { var a = st.answers[String(s.num)]; if (a && a !== "x") (by[a] = by[a] || []).push(String(s.num)); });
+    Array.prototype.forEach.call(document.querySelectorAll("#exercise .ad[data-ad]"), function (el) {
+      var k = el.getAttribute("data-ad"), u = by[k];
+      el.classList.toggle("chosen", !!u); el.classList.toggle("twice", !!u && u.length > 1);
+      if (u) el.setAttribute("data-chosen", u.join("\n")); else el.removeAttribute("data-chosen");
+      el.setAttribute("aria-label", "Anzeige " + U(k) + (u ? ", gewählt bei Aufgabe " + u.join(" und ") : ""));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#exercise .match-table select[data-n]"), function (sel) {
+      var n = sel.getAttribute("data-n"); sel.classList.toggle("chosen", !!sel.value); sel.classList.toggle("twice", (by[sel.value] || []).length > 1);
+      Array.prototype.forEach.call(sel.options, function (o) {
+        if (!o.value || o.value === "x") return;
+        var others = (by[o.value] || []).filter(function (m) { return m !== n; });
+        o.textContent = U(o.value) + (others.length && o.value !== sel.value ? " – schon bei " + others.join(", ") : "");
+      });
+    });
+  }
+
   function renderLesen3(ex, st) {
     var locked = lockedOf(st);
     var adLabel = function (k) { return k === "x" ? "<b>X</b> (keine passende Anzeige)" : "Anzeige <b>" + U(k) + "</b>"; };
@@ -187,6 +221,7 @@
       "Hier und in der Auswahlliste stehen große Buchstaben: <b>I</b> = neunte Anzeige, <b>L</b> = zwölfte (letzte) Anzeige.</p>" +
       '<p class="ad-legend">Die Anzeigen sind aus dem Originalfoto übertragen und neu gesetzt. ' +
       '<span class="illegible">[unleserlich]</span> = im Original nicht lesbar · <span class="illegible">[…]</span> = im Foto abgeschnitten, nicht rekonstruierbar · <span class="recon">gepunktet</span> = aus unscharfem oder abgeschnittenem Original rekonstruiert.</p>' +
+      '<p class="ad-legend"><span class="chosen-key">11</span> Hellblau = schon gewählt. Die Zahl neben der Anzeige zeigt, bei welcher Aufgabe. <span class="chosen-key twice">11</span> Orange = zweimal gewählt.</p>' +
       '<div class="newspaper"><div class="np-head">90 Minuten Leseverstehen und Sprachbausteine</div><div class="ads-grid">' +
       ex.ads.map(renderAd).join("") + "</div></div>";
     if (ex.ads_image) {
@@ -247,7 +282,7 @@
     flush();
     var contactHtml = contact.length ? '<div class="ad-contacts">' + contact.map(function (c) { return '<div class="ad-contact">' + adInline(c) + "</div>"; }).join("") + "</div>" : "";
     var icon = st.icon && ICON[st.icon] ? '<svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true">' + ICON[st.icon] + "</svg>" : "";
-    return '<article class="ad v-' + st.variant + (st.span === 2 ? " wide" : "") + '" aria-label="Anzeige ' + U(a.key) + '">' +
+    return '<article class="ad v-' + st.variant + (st.span === 2 ? " wide" : "") + '" data-ad="' + a.key + '" aria-label="Anzeige ' + U(a.key) + '">' +
       '<span class="ad-key">' + U(a.key) + "</span>" +
       '<header class="ad-head">' + icon + "<div>" + head.map(function (l, i) { return '<div class="' + (i === 0 ? "ad-h1" : "ad-h2") + '">' + adInline(l) + "</div>"; }).join("") + "</div></header>" +
       '<div class="ad-body">' + bodyHtml + "</div>" + contactHtml + "</article>";
@@ -449,6 +484,7 @@
     $("exercise").innerHTML = trainerHtml(ex, st) + '<div class="ex-body">' + headerHtml(ex) + (areaOf(ex) === "hv" ? AUDIO_NOTICE : "") +
       (examOn() ? "" : tipsHtml(ex)) + (inExam(ex) && T.exam.teilDone[ex.id] ? '<div class="notice exam-note">Teil abgegeben. Ergebnisse nach „Submit exam“.</div>' : "") +
       scoreHtml(st) + resultHtml(ex, st) + body + notesHtml(ex) + "</div>";
+    if (ex.type === "lesen3") markChosenAds(ex, st);
     decorate(ex, st); applyUnderlines(ex); syncTimers(ex); tickBar();
     $("position").innerHTML = '<span class="pl">Übung </span>' + (idx + 1) + '<span class="pl"> von </span><span class="ps">/</span>' + list.length;
     $("position").setAttribute("aria-label", "Übung " + (idx + 1) + " von " + list.length);
@@ -517,6 +553,8 @@
       st.answers[t.getAttribute("data-n")] = t.value || undefined;
       if (!t.value) delete st.answers[t.getAttribute("data-n")];
       persist(); refreshCounts();
+      if (current().type === "lesen1") syncPick(t, current());
+      if (current().type === "lesen3") markChosenAds(current(), st);
       if (current().type === "sprach2") {
         var used = {}; Object.keys(st.answers).forEach(function (k) { used[st.answers[k]] = true; });
         Array.prototype.forEach.call(document.querySelectorAll(".wordbank div"), function (d) {
