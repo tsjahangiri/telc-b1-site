@@ -232,6 +232,14 @@
     var leg = document.querySelector("#exercise .chosen-legend"); if (leg) leg.innerHTML = LEG_SOL;
   }
 
+  // „Lösung zeigen“: the right ad is shown inside the box of its situation (a copy, so the ads page below stays as it is)
+  function rowAdHtml(ex, n) {
+    var c = ex.solution[n], ad = ex.ads.filter(function (a) { return a.key === c; })[0];
+    if (!ad) return '<div class="row-ad"><div class="row-ad-none">Keine passende Anzeige – Lösung <b>X</b></div></div>';
+    return '<div class="row-ad"><div class="newspaper mini" title="Lösung: Anzeige ' + U(c) + '">' +
+      renderAd(ad).replace(' data-ad="', ' data-ad-copy="') + "</div></div>";
+  }
+
   function renderLesen3(ex, st) {
     var locked = lockedOf(st);
     var adLabel = function (k) { return k === "x" ? "<b>X</b> (keine passende Anzeige)" : "Anzeige <b>" + U(k) + "</b>"; };
@@ -240,7 +248,7 @@
       var n = String(s.num), stt = itemStatus(ex, st, n);
       h += '<div class="row ' + (stt === "missed" ? "" : stt) + '"><div class="q-num">' + n + '.</div><div>' + esc(s.text) + "</div><div>" +
         selectHtml(n, ex.ads.map(function (a) { return [a.key, U(a.key)]; }).concat([["x", "X (keine)"]]), st.answers[n], locked) +
-        '</div><div class="sol">' + fb(ex, st, n, adLabel) + "</div></div>";
+        '</div><div class="sol">' + fb(ex, st, n, adLabel) + "</div>" + (st.revealed ? rowAdHtml(ex, n) : "") + "</div>";
     });
     h += "</div></div>";
     h += '<div class="card"><h2>Anzeigen A–L</h2>' +
@@ -936,7 +944,7 @@
   }
 
   // ---------- underline ----------
-  var UL_SEL = ".reading, .q-stem, .match-table .row > div:nth-child(2), .headings-list, .ad, .gap-text, .instructions";
+  var UL_SEL = ".reading, .q-stem, .match-table .row > div:nth-child(2), .headings-list, .ad[data-ad], .gap-text, .instructions";
   function ulHosts() { return Array.prototype.slice.call(document.querySelectorAll("#exercise .ex-body")[0] ? document.querySelectorAll("#exercise .ex-body " + UL_SEL.split(", ").join(", #exercise .ex-body ")) : []); }
   function textNodes(root) {
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) {

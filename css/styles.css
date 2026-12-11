@@ -210,6 +210,12 @@ button, select, input { font: inherit; color: inherit; }
 .ad-tags .bad { background: #b3261e; }
 .chosen-key.ok { background: #1d7a3e; }
 .chosen-key.bad { background: #b3261e; margin-left: 4px; }
+/* „Lösung zeigen“ in Lesen 3: the right ad inside the situation's box, under the text */
+.row .row-ad { grid-column: 2 / 3; max-width: 440px; }
+.newspaper.mini { padding: 8px 10px 0 8px; box-shadow: none; }
+.newspaper.mini .ad { margin: 0 0 8px 18px; background: #d9f4e2; border-color: #1d7a3e; box-shadow: 0 0 0 2px #1d7a3e; }
+.newspaper.mini .ad .ad-key { color: #1d7a3e; }
+.row-ad-none { display: inline-block; font-size: 14px; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; padding: 6px 10px; }
 .orig-img { margin-top: 12px; }
 .orig-img img { max-width: 100%; border: 1px solid var(--border); border-radius: 6px; }
 @media (prefers-color-scheme: dark) { .newspaper { filter: brightness(.92); } }
@@ -266,7 +272,8 @@ button, select, input { font: inherit; color: inherit; }
 }
 @media (max-width: 480px) {
   .row { grid-template-columns: 1fr; }
-  .row .sol { grid-column: 1; }
+  .row .sol, .row .row-ad { grid-column: 1; }
+  .row .row-ad { max-width: none; }
   .btn { padding: 8px 10px; }
 }
 
