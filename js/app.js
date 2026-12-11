@@ -111,31 +111,6 @@
       items.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul></details></div>";
   }
 
-  // answer-key review (extraction/corrections/key_review.json): corrected PDF answers and PDF errors, shown after checking
-  function keyLabel(ex, k, n) {
-    if (k === "x") return "<b>X</b> (keine passende Anzeige)";
-    if (ex.ads) return "Anzeige <b>" + U(k) + "</b>";
-    var t = "";
-    if (ex.headings) { var hd = ex.headings.find(function (x) { return x.key === k; }); t = hd ? hd.text : ""; }
-    else if (ex.questions) { var q = ex.questions.find(function (x) { return String(x.num) === n; }); t = q ? q.options[k] : ""; }
-    else if (ex.gaps) { var g = ex.gaps.find(function (x) { return String(x.num) === n; }); t = g ? g.options[k] : ""; }
-    else if (ex.words) { var w = ex.words.find(function (x) { return x.key === k; }); t = w ? w.word : ""; }
-    return "<b>" + U(k) + "</b>" + (t ? " " + esc(t) : "");
-  }
-  function keyReviewHtml(ex, st) {
-    var fx = ex.key_review || {}, wn = ex.key_warn || {}, nf = Object.keys(fx), nw = Object.keys(wn);
-    if (!nf.length && !nw.length) return "";
-    if (!st.checked && !st.revealed)
-      return '<div class="notice key-review">⚠ ' + (nf.length ? "Der Lösungsschlüssel im PDF hat hier einen Fehler; diese Website verwendet die korrigierte Lösung. " : "") +
-        (nw.length ? "Diese Übung enthält einen Druckfehler im PDF. " : "") + "Erklärung nach „Antworten prüfen“ oder „Lösung zeigen“.</div>";
-    return '<div class="card key-review"><h2>Hinweise zum Lösungsschlüssel</h2><ul>' +
-      nf.map(function (n) {
-        return "<li><b>Aufgabe " + n + ":</b> Lösung korrigiert. PDF-Schlüssel: " + keyLabel(ex, fx[n].pdf, n) + " → hier: " + keyLabel(ex, fx[n].fix, n) +
-          '<div class="kr-why">' + esc(fx[n].why) + "</div></li>"; }).join("") +
-      nw.map(function (n) { return "<li><b>Aufgabe " + n + ":</b> " + esc(wn[n]) + "</li>"; }).join("") +
-      '</ul><p class="kr-src">Prüfung und Korrektur für diese Website, nicht aus dem PDF.</p></div>';
-  }
-
   function itemStatus(ex, st, n) {
     var a = st.answers[n], c = ex.solution[n];
     if (!st.checked && !st.revealed) return "";
@@ -144,14 +119,13 @@
     return "";
   }
   function fb(ex, st, n, labelFn) {
-    var c = ex.solution[n], a = st.answers[n], r = ex.key_review && ex.key_review[n];
-    var kr = r && (st.checked || st.revealed) ? '<div class="feedback kr">✎ Korrigiert – der PDF-Schlüssel sagt ' + labelFn(r.pdf) + " (siehe Hinweise oben)</div>" : "";
+    var c = ex.solution[n], a = st.answers[n];
     if (st.checked && a) {
-      if (a === c) return '<div class="feedback ok">✓ Richtig: ' + labelFn(c) + "</div>" + kr;
-      return '<div class="feedback bad">✗ Falsch — richtig ist: ' + labelFn(c) + "</div>" + kr;
+      if (a === c) return '<div class="feedback ok">✓ Richtig: ' + labelFn(c) + "</div>";
+      return '<div class="feedback bad">✗ Falsch — richtig ist: ' + labelFn(c) + "</div>";
     }
-    if (st.checked && !a) return '<div class="feedback bad">Keine Antwort — richtig ist: ' + labelFn(c) + "</div>" + kr;
-    if (st.revealed) return '<div class="feedback ok">Lösung: ' + labelFn(c) + "</div>" + kr;
+    if (st.checked && !a) return '<div class="feedback bad">Keine Antwort — richtig ist: ' + labelFn(c) + "</div>";
+    if (st.revealed) return '<div class="feedback ok">Lösung: ' + labelFn(c) + "</div>";
     return "";
   }
 
@@ -474,7 +448,7 @@
       hoeren1: renderHoeren, hoeren2: renderHoeren, hoeren3: renderHoeren }[ex.type](ex, st);
     $("exercise").innerHTML = trainerHtml(ex, st) + '<div class="ex-body">' + headerHtml(ex) + (areaOf(ex) === "hv" ? AUDIO_NOTICE : "") +
       (examOn() ? "" : tipsHtml(ex)) + (inExam(ex) && T.exam.teilDone[ex.id] ? '<div class="notice exam-note">Teil abgegeben. Ergebnisse nach „Submit exam“.</div>' : "") +
-      scoreHtml(st) + resultHtml(ex, st) + keyReviewHtml(ex, st) + body + notesHtml(ex) + "</div>";
+      scoreHtml(st) + resultHtml(ex, st) + body + notesHtml(ex) + "</div>";
     decorate(ex, st); applyUnderlines(ex); syncTimers(ex); tickBar();
     $("position").innerHTML = '<span class="pl">Übung </span>' + (idx + 1) + '<span class="pl"> von </span><span class="ps">/</span>' + list.length;
     $("position").setAttribute("aria-label", "Übung " + (idx + 1) + " von " + list.length);
